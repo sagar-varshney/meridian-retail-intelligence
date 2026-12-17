@@ -1,0 +1,44 @@
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {buildReorderPlan} from '../lib/reorder.ts';
+
+const sales = readFileSync(new URL('../public/data/reorder/meridian-sample-sales.csv', import.meta.url), 'utf8');
+const inventory = readFileSync(new URL('../public/data/reorder/meridian-sample-inventory.csv', import.meta.url), 'utf8');
+
+test('sample files join SKUs and apply lead time, stock position and pack rounding', () => {
+  const plan = buildReorderPlan(sales, inventory);
+  assert.equal(plan.asOf, '2026-10-28');
+  assert.equal(plan.salesFrom, '2026-10-01');
+  assert.equal(plan.rows.length, 5);
+  const rows = new Map(plan.rows.map(row => [row.sku, row]));
+  assert.equal(rows.get('KETTLE-01').unitsSold, 112);
+  assert.equal(rows.get('KETTLE-01').targetUnits, 60);
+  assert.equal(rows.get('KETTLE-01').inventoryPosition, 20);
+  assert.equal(rows.get('KETTLE-01').shortfall, 40);
+  assert.equal(rows.get('KETTLE-01').suggestedUnits, 42);
+  assert.equal(rows.get('FILTER-02').suggestedUnits, 24);
+  assert.equal(rows.get('MUG-03').status, 'hold');
+  assert.equal(rows.get('TIN-04').suggestedUnits, 0);
+  assert.equal(rows.get('PAPER-05').status, 'needs-data');
+  assert.deepEqual(rows.get('PAPER-05').missingDates, ['2026-10-09']);
+});
+
+test('dates before the window are ignored and unmatched recent sales are flagged', () => {
+  const original = buildReorderPlan(sales, inventory);
+  const extended = buildReorderPlan(sales + '2026-09-30,KETTLE-01,100\n2026-10-02,UNKNOWN,3\n', inventory);
+  assert.deepEqual(extended.rows.find(row => row.sku === 'KETTLE-01'), original.rows.find(row => row.sku === 'KETTLE-01'));
+  assert.equal(extended.rows.find(row => row.sku === 'UNKNOWN').reason, 'missing-inventory');
+});
+
+test('the importer rejects duplicate, future, invalid and ambiguous records', () => {
+  assert.throws(() => buildReorderPlan(sales + '2026-10-28,KETTLE-01,1\n', inventory), /duplicates/);
+  assert.throws(() => buildReorderPlan(sales + '2026-10-29,KETTLE-01,1\n', inventory), /after the inventory snapshot/);
+  assert.throws(() => buildReorderPlan(sales + '2026-09-31,KETTLE-01,1\n', inventory), /calendar date/);
+  assert.throws(() => buildReorderPlan(sales + '2026-10-12,NEW,\n', inventory), /units_sold must be a whole number/);
+  assert.throws(() => buildReorderPlan(sales, inventory.replace(',12,8,5,6', ',12,8,5,0')), /pack_size must be a whole number from 1/);
+  assert.throws(() => buildReorderPlan(sales, inventory + inventory.split('\n')[1] + '\n'), /repeats SKU/);
+  assert.throws(() => buildReorderPlan(sales, inventory.replace('2026-10-28,KETTLE', '2026-10-27,KETTLE')), /one snapshot date/);
+  assert.throws(() => buildReorderPlan(sales.replace('units_sold', 'units'), inventory), /missing columns: units_sold/);
+  assert.throws(() => buildReorderPlan(sales.replace('sku,units_sold', 'sku,SKU,units_sold'), inventory), /unique/);
+});

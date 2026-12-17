@@ -1,0 +1,6 @@
+as_of,sku,product,on_hand,incoming_units,lead_time_days,pack_size
+2026-10-28,KETTLE-01,Stovetop Kettle,12,8,5,6
+2026-10-28,FILTER-02,Coffee Filter Pack,10,5,4,8
+2026-10-28,MUG-03,Ceramic Mug,30,0,3,4
+2026-10-28,TIN-04,Tea Storage Tin,0,0,2,6
+2026-10-28,PAPER-05,Baking Paper Roll,3,0,4,5

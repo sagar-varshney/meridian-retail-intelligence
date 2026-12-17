@@ -1,10 +1,25 @@
 # Meridian Retail Intelligence — Render + Supabase
 
+The submitted minor project is tagged `v1.0.0` at commit `9a22829`. This branch develops the individual v2 portfolio project on top of that version.
+
 **Live website:** [Open Meridian Retail Intelligence](https://meridian-retail-intelligence.onrender.com)
 
 Create an account or sign in with your email and password. The free Render service may take a moment to wake after being idle.
 
 An independent React/TypeScript application with a Node/Express API. Render hosts the application; Supabase provides email/password authentication, Postgres and private upload storage. There is no ChatGPT, Sites, Cloudflare Worker, D1 or R2 runtime dependency.
+
+## V2 reorder planner
+
+Run `pnpm install --frozen-lockfile` and `pnpm dev`, then open [the local reorder planner](http://127.0.0.1:5180/reorder). This route runs in the browser and opens without signing in or configuring Supabase.
+
+1. Click **Try sample data**, or download the two synthetic CSVs and upload them separately to test the full import flow. [Sample sales CSV](public/data/reorder/meridian-sample-sales.csv) · [Sample inventory CSV](public/data/reorder/meridian-sample-inventory.csv)
+2. Click **Generate recommendations** after a manual upload. The sample suggests 42 units of Stovetop Kettle and 24 units of Coffee Filter Pack, holds two SKUs, and flags one SKU with a missing sales day.
+3. Open **Review** on either recommendation. Check its lead time, target and pack size, then approve the suggested quantity, enter a different multiple of the pack size, or enter zero to skip.
+4. Click **Export order draft** to download the approved items and compare the suggested and reviewed quantities. Export before leaving the page to keep a copy of your review.
+
+The sales CSV takes `date,sku,units_sold`, with one total per SKU per calendar day. Include explicit zero-sale rows and at least the 28 days ending on the snapshot date. The inventory CSV takes `as_of,sku,product,on_hand,incoming_units,lead_time_days,pack_size`, with one row per SKU and one common end-of-day snapshot date. Include incoming stock due within that SKU’s lead time. Match SKU codes exactly across files. Each file supports up to 20,000 rows and 3 MB.
+
+The recommendation uses the average daily units sold over those 28 days. It rounds the expected demand through lead time, a seven-day review cycle and a three-day buffer up to a whole unit. It subtracts on-hand and incoming units and rounds the positive shortfall up to a full pack. Incomplete histories are flagged because a missing row differs from an observed zero. Sales during stockouts can understate demand. The planner creates a draft for review and export, and the sample demonstrates the calculation.
 
 ## Features and data
 
