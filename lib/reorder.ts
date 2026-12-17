@@ -4,6 +4,14 @@ export const reorderPolicy = {historyDays: 28, reviewDays: 7, bufferDays: 3};
 export const reorderLimits = {bytes: 3_000_000, rows: 20_000};
 export const salesColumns = ['date', 'sku', 'units_sold'] as const;
 export const inventoryColumns = ['as_of', 'sku', 'product', 'on_hand', 'incoming_units', 'lead_time_days', 'pack_size'] as const;
+export const orderDraftColumns = ['as_of', 'sku', 'product', 'suggested_units', 'reviewed_units', 'pack_size'] as const;
+
+const inputFiles = {
+  sales: {columns: salesColumns, label: 'Daily sales'},
+  inventory: {columns: inventoryColumns, label: 'Inventory'},
+};
+
+export type ReorderInput = keyof typeof inputFiles;
 
 const millisecondsPerDay = 86_400_000;
 const maxUnits = 1_000_000;
@@ -45,6 +53,9 @@ function readTable<const Header extends readonly string[]>(csv: string, columns:
   if (!header || !rows.length) throw new Error(`${label} CSV needs headers and at least one data row.`);
   if (rows.length > reorderLimits.rows) throw new Error(`${label} CSV supports up to 20,000 data rows.`);
   const names = header.map(value => value.trim().toLowerCase());
+  if (orderDraftColumns.every(name => names.includes(name)) && columns.some(name => !names.includes(name))) {
+    throw new Error(`This CSV is an exported order draft. Choose the ${label.toLowerCase()} CSV or use Try sample data.`);
+  }
   if (names.some(name => !name) || new Set(names).size !== names.length) {
     throw new Error(`${label} CSV headers must be present and unique.`);
   }
@@ -57,6 +68,11 @@ function readTable<const Header extends readonly string[]>(csv: string, columns:
     const fields = Object.fromEntries(columns.map((name, i) => [name, row[indices[i]].trim()]));
     return {fields: fields as Record<Header[number], string>, source};
   });
+}
+
+export function validateReorderInput(csv: string, kind: ReorderInput) {
+  const {columns, label} = inputFiles[kind];
+  readTable(csv, columns, label);
 }
 
 function parseDate(value: string, label: string) {
@@ -85,7 +101,7 @@ export function buildReorderPlan(salesCsv: string, inventoryCsv: string): Reorde
   const inventory = new Map<string, Stock>();
   let asOf = '';
   let snapshotDay = 0;
-  for (const {fields, source} of readTable(inventoryCsv, inventoryColumns, 'Inventory')) {
+  for (const {fields, source} of readTable(inventoryCsv, inputFiles.inventory.columns, inputFiles.inventory.label)) {
     const {as_of: date, sku, product} = fields;
     const day = parseDate(date, `${source} as_of`);
     if (asOf && asOf !== date) throw new Error('Inventory must use one snapshot date across all SKUs.');
@@ -114,7 +130,7 @@ export function buildReorderPlan(salesCsv: string, inventoryCsv: string): Reorde
   }
   const sales = new Map<string, Map<string, number>>();
   const seen = new Map<string, Set<string>>();
-  for (const {fields, source} of readTable(salesCsv, salesColumns, 'Sales')) {
+  for (const {fields, source} of readTable(salesCsv, inputFiles.sales.columns, inputFiles.sales.label)) {
     const {date, sku} = fields;
     const day = parseDate(date, `${source} date`);
     checkSku(sku, source);

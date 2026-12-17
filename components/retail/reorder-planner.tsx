@@ -1,6 +1,6 @@
 import {useState, type ChangeEvent, type FormEvent} from 'react';
 import {ArrowLeft, Download, FileSpreadsheet, PackagePlus} from 'lucide-react';
-import {buildReorderPlan, inventoryColumns, reorderLimits, reorderPolicy, salesColumns, type ReorderPlan, type ReorderRow} from '@/lib/reorder';
+import {buildReorderPlan, inventoryColumns, orderDraftColumns, reorderLimits, reorderPolicy, salesColumns, validateReorderInput, type ReorderInput, type ReorderPlan, type ReorderRow} from '@/lib/reorder';
 import {downloadCSV, num} from '@/lib/retail';
 import {Badge, Dialog, Logo, Pager} from './ui';
 import ThemeControl from './theme-control';
@@ -13,12 +13,11 @@ const files = {
 const fileKinds = ['sales', 'inventory'] as const;
 const pageSize = 20;
 
-type FileKind = typeof fileKinds[number];
 type CsvFile = {name: string; content: string};
 type EligibleRow = Exclude<ReorderRow, {status: 'needs-data'}>;
 type OrderReview = {sku: string; quantity: number};
 
-function sampleUrl(kind: FileKind) {
+function sampleUrl(kind: ReorderInput) {
   return '/data/reorder/' + files[kind].sample;
 }
 
@@ -64,7 +63,8 @@ function QuantityReview({row, priorQuantity, save, close}: {
 }
 
 export default function ReorderPlanner({preview = false}: {preview?: boolean}) {
-  const [uploads, setUploads] = useState<Partial<Record<FileKind, CsvFile>>>({});
+  const [uploads, setUploads] = useState<Partial<Record<ReorderInput, CsvFile>>>({});
+  const [fileErrors, setFileErrors] = useState<Partial<Record<ReorderInput, string>>>({});
   const [plan, setPlan] = useState<ReorderPlan | null>(null);
   const [reviews, setReviews] = useState<Map<string, number>>(new Map());
   const [selected, setSelected] = useState<EligibleRow | null>(null);
@@ -80,20 +80,22 @@ export default function ReorderPlanner({preview = false}: {preview?: boolean}) {
     setNotice('');
   }
 
-  async function chooseFile(kind: FileKind, event: ChangeEvent<HTMLInputElement>) {
+  async function chooseFile(kind: ReorderInput, event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
     if (!file) return;
     setBusy(true);
     setError('');
+    setFileErrors(previous => ({...previous, [kind]: undefined}));
     clearPlan();
     setUploads(previous => ({...previous, [kind]: undefined}));
     try {
       if (file.size > reorderLimits.bytes) throw new Error(`${files[kind].label} exceeds 3 MB.`);
       const content = await file.text();
+      validateReorderInput(content, kind);
       setUploads(previous => ({...previous, [kind]: {name: file.name, content}}));
     } catch (cause) {
-      setError((cause as Error).message);
+      setFileErrors(previous => ({...previous, [kind]: (cause as Error).message}));
     } finally {
       setBusy(false);
     }
@@ -101,6 +103,7 @@ export default function ReorderPlanner({preview = false}: {preview?: boolean}) {
 
   function calculate(sales: CsvFile, inventory: CsvFile) {
     const result = buildReorderPlan(sales.content, inventory.content);
+    clearPlan();
     setPlan(result);
     setNotice(`Recommendations calculated for ${num(result.rows.length)} SKUs.`);
   }
@@ -109,10 +112,10 @@ export default function ReorderPlanner({preview = false}: {preview?: boolean}) {
     event.preventDefault();
     if (!uploads.sales || !uploads.inventory) return;
     setError('');
-    clearPlan();
     try {
       calculate(uploads.sales, uploads.inventory);
     } catch (cause) {
+      clearPlan();
       setError((cause as Error).message);
     }
   }
@@ -126,9 +129,9 @@ export default function ReorderPlanner({preview = false}: {preview?: boolean}) {
         if (!response.ok) throw new Error('The sample files could not be loaded. Try again or upload the CSVs.');
         return {name: files[kind].sample, content: await response.text()};
       }));
-      clearPlan();
-      setUploads({sales, inventory});
       calculate(sales, inventory);
+      setFileErrors({});
+      setUploads({sales, inventory});
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -146,7 +149,7 @@ export default function ReorderPlanner({preview = false}: {preview?: boolean}) {
   function exportOrder() {
     if (!plan || !reviewed.length) return;
     downloadCSV(`meridian-order-draft-${plan.asOf}.csv`,
-      ['as_of', 'sku', 'product', 'suggested_units', 'reviewed_units', 'pack_size'],
+      [...orderDraftColumns],
       reviewed.map(({row, quantity}) => [plan.asOf, row.sku, row.product, row.suggestedUnits, quantity, row.packSize]));
     setNotice('Reviewed order draft exported.');
   }
@@ -181,10 +184,13 @@ export default function ReorderPlanner({preview = false}: {preview?: boolean}) {
             {fileKinds.map(kind => <div className="reorder-file" key={kind}>
               <label className="reorder-file-picker">
                 <strong>{files[kind].label}</strong>
-                <input aria-label={files[kind].label} type="file" accept=".csv,text/csv" disabled={busy} onChange={event => chooseFile(kind, event)}/>
-                <span className="button small-button" aria-hidden="true">Choose file</span>
+                <input aria-label={files[kind].label} aria-describedby={fileErrors[kind] ? `reorder-${kind}-error` : undefined}
+                  aria-invalid={Boolean(fileErrors[kind])} type="file" accept=".csv,text/csv" disabled={busy} onChange={event => chooseFile(kind, event)}/>
+                <span className="button small-button" aria-hidden="true">Choose {kind} file</span>
               </label>
-              <p className="reorder-filename">{uploads[kind]?.name ?? 'Choose a CSV or load the sample.'}</p>
+              {fileErrors[kind] ?
+                <p className="reorder-error negative" id={`reorder-${kind}-error`} role="alert">{fileErrors[kind]}</p> :
+                <p className="reorder-filename">{uploads[kind]?.name ?? 'Choose a CSV or load the sample.'}</p>}
               <a className="text-button" href={sampleUrl(kind)} download><Download size={14}/>Download sample {kind}</a>
             </div>)}
           </div>

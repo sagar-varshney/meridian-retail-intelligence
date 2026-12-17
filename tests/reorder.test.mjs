@@ -1,10 +1,21 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {buildReorderPlan} from '../lib/reorder.ts';
+import {buildReorderPlan, orderDraftColumns, validateReorderInput} from '../lib/reorder.ts';
 
 const sales = readFileSync(new URL('../public/data/reorder/meridian-sample-sales.csv', import.meta.url), 'utf8');
 const inventory = readFileSync(new URL('../public/data/reorder/meridian-sample-inventory.csv', import.meta.url), 'utf8');
+
+test('upload validation identifies an exported draft in either file slot', () => {
+  const draft = '\uFEFF' + orderDraftColumns.map(column => `"${column}"`).join(',') +
+    '\r\n"2026-10-28","KETTLE-01","Stovetop Kettle","42","48","6"';
+  assert.doesNotThrow(() => validateReorderInput(sales, 'sales'));
+  assert.doesNotThrow(() => validateReorderInput(inventory, 'inventory'));
+  assert.throws(() => validateReorderInput(draft, 'sales'), /exported order draft.*daily sales CSV/);
+  assert.throws(() => validateReorderInput(draft, 'inventory'), /exported order draft.*inventory CSV/);
+  assert.throws(() => validateReorderInput(inventory, 'sales'), /missing columns: date, units_sold/);
+  assert.throws(() => buildReorderPlan(sales, draft), /exported order draft/);
+});
 
 test('sample files join SKUs and apply lead time, stock position and pack rounding', () => {
   const plan = buildReorderPlan(sales, inventory);
