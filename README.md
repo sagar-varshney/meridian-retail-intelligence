@@ -23,7 +23,11 @@ The recommendation uses the average daily units sold over those 28 days. It roun
 
 ### Render preview
 
-Connect [the Render Blueprint](render.yaml) from `v2/reorder-recommendations`. It defines one static site named `meridian-v2-preview` with the planner at the root and at `/reorder`. The preview build uses `pnpm run build:preview` and publishes `dist`. It requires no Supabase credentials.
+The [v2 workspace preview](https://meridian-v2-workspace.onrender.com/) includes the analytics workspace and Action Board. Sign in with your Meridian account, open **Reorder planner** from the sidebar, review a quantity, then use **Save to Action Board**. Open the board and select **Reorder planner** as the action source to see the task and its calculation. Workspace members can assign, update, and comment on that task using the usual board controls.
+
+The [public planner](https://meridian-v2-preview.onrender.com/reorder) also supports CSV upload, review and export without an account. Open **Workspace** from there to save tasks after signing in.
+
+The [Render Blueprint](render.yaml) on `v2/reorder-recommendations` defines the static planner and a separate web service for the full workspace. Configure the web service with the existing Supabase URL and publishable key. Apply [the v2 SQL migration](supabase/v2-schema.sql) once to create the `meridian_v2_*` tables and private `meridian-v2-uploads` bucket. The preview shares Supabase Auth with the submitted app. Its own workspace records start empty. Add the workspace preview origin to the Supabase Auth redirect allowlist.
 
 ## Features and data
 
@@ -82,7 +86,7 @@ The app opens at http://localhost:3000. For frontend HMR, run `pnpm run dev` in 
 
 ## Supabase setup
 
-Apply `supabase/schema.sql` once to a fresh Supabase project. It defines the Meridian tables, RLS policies, a private upload bucket, transactional action-history triggers and a workspace bootstrap RPC. This deployment's schema has already been applied to its dedicated Meridian project.
+Apply `supabase/v2-schema.sql` once for this branch. It defines the v2 tables, RLS policies, a private upload bucket, transactional action-history triggers and a workspace bootstrap RPC. The submitted v1 release uses `supabase/schema.sql`.
 
 Only the project URL and publishable key are needed. The API verifies each bearer token with `auth.getUser` and queries Supabase as that user; no service-role key is used. RLS independently protects workspace records and files. New members are linked by a confirmed email address. User metadata is used for display names, never role authorization.
 

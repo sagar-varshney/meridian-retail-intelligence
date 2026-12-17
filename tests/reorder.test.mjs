@@ -2,6 +2,7 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {buildReorderPlan, orderDraftColumns, validateReorderInput} from '../lib/reorder.ts';
+import {reorderAction, reorderDatasetId} from '../lib/reorder-action.ts';
 
 const sales = readFileSync(new URL('../public/data/reorder/meridian-sample-sales.csv', import.meta.url), 'utf8');
 const inventory = readFileSync(new URL('../public/data/reorder/meridian-sample-inventory.csv', import.meta.url), 'utf8');
@@ -33,6 +34,18 @@ test('sample files join SKUs and apply lead time, stock position and pack roundi
   assert.equal(rows.get('TIN-04').suggestedUnits, 0);
   assert.equal(rows.get('PAPER-05').status, 'needs-data');
   assert.deepEqual(rows.get('PAPER-05').missingDates, ['2026-10-09']);
+});
+
+test('a reviewed reorder carries its own board source and preserves suggested and approved quantities', () => {
+  const plan = buildReorderPlan(sales, inventory);
+  const kettle = plan.rows.find(row => row.sku === 'KETTLE-01');
+  const draft = reorderAction(plan, kettle, 48);
+  assert.equal(draft.datasetId, reorderDatasetId);
+  assert.match(draft.description, /48 units.*SKU KETTLE-01/);
+  assert.match(draft.evidence, /Inventory snapshot 2026-10-28/);
+  assert.match(draft.evidence, /Suggested: 42 units after pack rounding. Reviewed: 48 units/);
+  assert.throws(() => reorderAction(plan, kettle, 41), /full packs/);
+  assert.throws(() => reorderAction(plan, kettle, 0), /positive/);
 });
 
 test('dates before the window are ignored and unmatched recent sales are flagged', () => {

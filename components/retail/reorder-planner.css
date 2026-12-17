@@ -18,6 +18,21 @@
   margin-block-end: 1.25rem;
 }
 
+.reorder-workspace {
+  max-width: none;
+  padding-bottom: 0;
+}
+
+.reorder-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.reorder-board-save {
+  margin-top: .375rem;
+}
+
 .reorder-inputs {
   padding: 0 1.375rem 1.375rem;
 }

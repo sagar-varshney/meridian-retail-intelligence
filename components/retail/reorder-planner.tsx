@@ -2,6 +2,7 @@ import {useState, type ChangeEvent, type FormEvent} from 'react';
 import {ArrowLeft, Download, FileSpreadsheet, PackagePlus} from 'lucide-react';
 import {buildReorderPlan, inventoryColumns, orderDraftColumns, reorderLimits, reorderPolicy, salesColumns, validateReorderInput, type ReorderInput, type ReorderPlan, type ReorderRow} from '@/lib/reorder';
 import {downloadCSV, num} from '@/lib/retail';
+import {reorderAction, type ReviewableReorder} from '@/lib/reorder-action';
 import {Badge, Dialog, Logo, Pager} from './ui';
 import ThemeControl from './theme-control';
 import './reorder-planner.css';
@@ -14,8 +15,12 @@ const fileKinds = ['sales', 'inventory'] as const;
 const pageSize = 20;
 
 type CsvFile = {name: string; content: string};
-type EligibleRow = Exclude<ReorderRow, {status: 'needs-data'}>;
+type EligibleRow = ReviewableReorder;
 type OrderReview = {sku: string; quantity: number};
+type ReorderBoard = {
+  save: (action: ReturnType<typeof reorderAction>, requestId: string) => Promise<void>;
+  open: () => void;
+};
 
 function sampleUrl(kind: ReorderInput) {
   return '/data/reorder/' + files[kind].sample;
@@ -62,7 +67,8 @@ function QuantityReview({row, priorQuantity, save, close}: {
   </Dialog>;
 }
 
-export default function ReorderPlanner({preview = false}: {preview?: boolean}) {
+export default function ReorderPlanner({preview = false, board}: {preview?: boolean; board?: ReorderBoard}) {
+  const workspaceUrl = preview ? import.meta.env.VITE_WORKSPACE_PREVIEW_URL : '/?view=reorder';
   const [uploads, setUploads] = useState<Partial<Record<ReorderInput, CsvFile>>>({});
   const [fileErrors, setFileErrors] = useState<Partial<Record<ReorderInput, string>>>({});
   const [plan, setPlan] = useState<ReorderPlan | null>(null);
@@ -72,12 +78,19 @@ export default function ReorderPlanner({preview = false}: {preview?: boolean}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [boardError, setBoardError] = useState('');
+  const [saved, setSaved] = useState<Map<string, number>>(new Map());
+  const [savingSku, setSavingSku] = useState<string | null>(null);
+  const [requestIds, setRequestIds] = useState<Map<string, string>>(new Map());
 
   function clearPlan() {
     setPlan(null);
     setReviews(new Map());
     setPage(0);
     setNotice('');
+    setBoardError('');
+    setSaved(new Map());
+    setRequestIds(new Map());
   }
 
   async function chooseFile(kind: ReorderInput, event: ChangeEvent<HTMLInputElement>) {
@@ -154,21 +167,38 @@ export default function ReorderPlanner({preview = false}: {preview?: boolean}) {
     setNotice('Reviewed order draft exported.');
   }
 
+  async function saveToBoard(row: EligibleRow, quantity: number) {
+    if (!board || !plan || savingSku !== null) return;
+    const requestId = requestIds.get(row.sku) ?? crypto.randomUUID();
+    setRequestIds(previous => new Map(previous).set(row.sku, requestId));
+    setSavingSku(row.sku);
+    setBoardError('');
+    try {
+      await board.save(reorderAction(plan, row, quantity), requestId);
+      setSaved(previous => new Map(previous).set(row.sku, quantity));
+      setNotice(`${row.sku} saved to the Action Board.`);
+    } catch (cause) {
+      setBoardError((cause as Error).message);
+    } finally {
+      setSavingSku(null);
+    }
+  }
+
   return <div className="reorder-screen">
-    <header className="topbar reorder-topbar">
+    {!board && <header className="topbar reorder-topbar">
       <a href="/" aria-label="Meridian home"><Logo/></a>
       <div className="reorder-top-actions">
         <ThemeControl/>
-        {!preview && <a className="button" href="/"><ArrowLeft size={15}/>Workspace</a>}
+        {workspaceUrl && <a className="button" href={workspaceUrl}><ArrowLeft size={15}/>Workspace</a>}
       </div>
-    </header>
-    <main className="reorder-main">
+    </header>}
+    <div className={'reorder-main'+(board?' reorder-workspace':'')}>
       <div className="page-heading">
         <div>
           <h1>Reorder planner</h1>
           <p>Use one store’s daily sales and stock levels to decide what to order.</p>
         </div>
-        <button className="button primary" disabled={busy} onClick={loadSample}>
+        <button className="button primary" disabled={busy || savingSku !== null} onClick={loadSample}>
           <FileSpreadsheet size={17}/>Try sample data
         </button>
       </div>
@@ -185,7 +215,7 @@ export default function ReorderPlanner({preview = false}: {preview?: boolean}) {
               <label className="reorder-file-picker">
                 <strong>{files[kind].label}</strong>
                 <input aria-label={files[kind].label} aria-describedby={fileErrors[kind] ? `reorder-${kind}-error` : undefined}
-                  aria-invalid={Boolean(fileErrors[kind])} type="file" accept=".csv,text/csv" disabled={busy} onChange={event => chooseFile(kind, event)}/>
+                  aria-invalid={Boolean(fileErrors[kind])} type="file" accept=".csv,text/csv" disabled={busy || savingSku !== null} onChange={event => chooseFile(kind, event)}/>
                 <span className="button small-button" aria-hidden="true">Choose {kind} file</span>
               </label>
               {fileErrors[kind] ?
@@ -203,7 +233,7 @@ export default function ReorderPlanner({preview = false}: {preview?: boolean}) {
             <p>Each file supports up to 20,000 rows and 3 MB. Use dates in YYYY-MM-DD format and sales in whole units.</p>
           </details>
           {error && <p className="reorder-error negative" role="alert">{error}</p>}
-          <button type="submit" className="button primary" disabled={busy || !uploads.sales || !uploads.inventory}>
+          <button type="submit" className="button primary" disabled={busy || savingSku !== null || !uploads.sales || !uploads.inventory}>
             <PackagePlus size={17}/>Generate recommendations
           </button>
         </form>
@@ -215,13 +245,17 @@ export default function ReorderPlanner({preview = false}: {preview?: boolean}) {
             <h2 id="reorder-results">Recommendations</h2>
             <p>Stock as of {plan.asOf} · Sales from {plan.salesFrom} to {plan.asOf}</p>
           </div>
-          <button className="button" disabled={!reviewed.length} onClick={exportOrder}><Download size={16}/>Export order draft</button>
+          <div className="reorder-result-actions">
+            {board && <button className="button" disabled={savingSku !== null} onClick={board.open}>Open Action Board</button>}
+            <button className="button" disabled={!reviewed.length} onClick={exportOrder}><Download size={16}/>Export order draft</button>
+          </div>
         </div>
         <div className="reorder-summary">
           <Badge tone="blue">{num(reorderCount)} to reorder</Badge>
           <Badge tone="amber">{num(missingCount)} need data</Badge>
           <Badge tone="green">{num(reviewed.length)} in order draft</Badge>
-          <p>Review each suggested quantity before exporting. Reviews are kept until you leave this page or generate a fresh plan.</p>
+          <p>{board ? 'Review each quantity. Save a reviewed SKU to the Action Board or export the order draft.' : 'Review each suggested quantity before exporting. Reviews are kept until you leave this page or generate a fresh plan.'}</p>
+          {boardError && <p className="reorder-error negative" role="alert">{boardError}</p>}
         </div>
         <div className="reorder-table-wrap" role="region" aria-label="Recommendations table" tabIndex={0}>
           <table className="reorder-table">
@@ -242,10 +276,17 @@ export default function ReorderPlanner({preview = false}: {preview?: boolean}) {
                     <td className="reorder-stock-column">{num(row.targetUnits)} units<small>{row.coverageDays} days of coverage</small></td>
                     <td><Badge tone={row.status === 'reorder' ? 'blue' : 'neutral'}>{row.status === 'reorder' ? `${num(row.suggestedUnits)} units` : 'Hold'}</Badge></td>
                     <td>
-                      <button className="button small-button" onClick={() => setSelected(row)}
+                      <button className="button small-button" disabled={savingSku !== null || saved.has(row.sku)} onClick={() => setSelected(row)}
                         aria-label={`${quantity !== undefined ? 'Edit review for' : 'Review'} ${row.sku}`}>
                         {quantity === undefined ? 'Review' : quantity === 0 ? 'Skipped' : `${num(quantity)} units approved`}
                       </button>
+                      {board && quantity !== undefined && quantity > 0 && <div className="reorder-board-save">
+                        {saved.has(row.sku) ? <Badge tone="green">Saved to board</Badge> :
+                          <button className="button small-button" disabled={savingSku !== null}
+                            aria-label={`Save ${row.sku} to Action Board`} onClick={() => saveToBoard(row, quantity)}>
+                            {savingSku === row.sku ? 'Saving…' : 'Save to Action Board'}
+                          </button>}
+                      </div>}
                     </td>
                   </>}
               </tr>;
@@ -254,10 +295,16 @@ export default function ReorderPlanner({preview = false}: {preview?: boolean}) {
         </div>
         {plan.rows.length > pageSize && <Pager page={page} total={plan.rows.length} size={pageSize} onChange={setPage}/>}
       </section>}
-    </main>
+    </div>
     {selected && <QuantityReview row={selected} priorQuantity={reviews.get(selected.sku)} close={() => setSelected(null)}
       save={({sku, quantity}) => {
         setReviews(previous => new Map(previous).set(sku, quantity));
+        const previousQuantity = reviews.get(sku);
+        if (previousQuantity !== quantity) setRequestIds(previous => {
+          const next = new Map(previous);
+          next.delete(sku);
+          return next;
+        });
         setSelected(null);
         setNotice(quantity ? `${num(quantity)} units of ${sku} added to the order draft.` : `${sku} skipped.`);
       }}/>}

@@ -8,7 +8,25 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "24.24.0"
+      - key: VITE_WORKSPACE_PREVIEW_URL
+        value: https://meridian-v2-workspace.onrender.com/?view=reorder
     routes:
       - type: rewrite
         source: /reorder
         destination: /index.html
+  - type: web
+    name: meridian-v2-workspace
+    runtime: node
+    plan: free
+    region: singapore
+    branch: v2/reorder-recommendations
+    buildCommand: corepack pnpm install --frozen-lockfile && corepack pnpm run build
+    startCommand: node dist-server/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24.24.0"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false

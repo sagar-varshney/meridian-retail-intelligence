@@ -2,11 +2,13 @@ import express from 'express';
 import path from 'node:path';
 import {createClient} from '@supabase/supabase-js';
 import {analyseCSV} from '../lib/import-analysis';
+import {reorderDatasetId} from '../lib/reorder-action';
 
 const app=express();app.set('trust proxy',1);app.disable('x-powered-by');
 const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY;
 if(!url||!key)throw new Error('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY. No service-role key is required.');
-const prefix='meridian_',bucket='meridian-uploads';
+const prefix='meridian_v2_',bucket='meridian-v2-uploads';
+const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const str=(v:unknown,n=2000)=>typeof v==='string'?v.trim().slice(0,n):'';
 const action=(r:any)=>({id:r.id,workspaceId:r.workspace_id,datasetId:r.dataset_id,title:r.title,description:r.description,evidence:r.evidence,owner:r.owner,priority:r.priority,status:r.status,dueDate:r.due_date,outcome:r.outcome,createdAt:r.created_at,updatedAt:r.updated_at});
 const check=(r:{data:any;error:any})=>{if(r.error)throw r.error;return r.data};
@@ -24,15 +26,15 @@ app.use('/api',async(req,res)=>{
    const expected=process.env.APP_ORIGIN||process.env.RENDER_EXTERNAL_URL||`${req.protocol}://${req.get('host')}`;
    if(req.get('origin')!==new URL(expected).origin){res.status(403).json({error:'Request origin is not allowed.'});return}
   }
-  check(await db.rpc('meridian_bootstrap'));
+  check(await db.rpc(prefix+'bootstrap'));
   const memberships=check(await db.from(prefix+'members').select('*').eq('user_id',user.id));
   const wid=str(req.get('x-workspace-id'),100)||memberships?.[0]?.workspace_id;
   const member=memberships?.find((m:any)=>m.workspace_id===wid);if(!member){res.status(403).json({error:'You are not a member of this workspace.'});return}
   const manager=member.role==='manager',parts=req.path.slice(1).split('/'),p=parts.join('/'),method=req.method,v=req.body||{};
   const fail=(message:string,status=400)=>res.status(status).json({error:message});
-  const datasetAllowed=async(id:string)=>id==='uci-retail-ii'||Boolean(check(await db.from(prefix+'datasets').select('id').eq('id',id).eq('workspace_id',wid).maybeSingle()));
+  const datasetAllowed=async(id:string)=>id==='uci-retail-ii'||id===reorderDatasetId||Boolean(check(await db.from(prefix+'datasets').select('id').eq('id',id).eq('workspace_id',wid).maybeSingle()));
   if(p==='bootstrap'&&method==='GET'){
-   const [workspaces,team,datasets]=await Promise.all([db.from(prefix+'workspaces').select('*'),db.from(prefix+'members').select('*').eq('workspace_id',wid),db.from(prefix+'datasets').select('*').eq('workspace_id',wid).eq('status','ready').order('created_at',{ascending:false})]);
+   const [workspaces,team,datasets]=await Promise.all([db.from(prefix+'workspaces').select('*').order('created_at',{ascending:true}),db.from(prefix+'members').select('*').eq('workspace_id',wid),db.from(prefix+'datasets').select('*').eq('workspace_id',wid).eq('status','ready').order('created_at',{ascending:false})]);
    res.json({user:{id:user.id,name,email:user.email},workspaceId:wid,role:member.role,
     workspaces:check(workspaces).map((w:any)=>({id:w.id,name:w.name,role:memberships?.find((m:any)=>m.workspace_id===w.id)?.role})),
     members:check(team).map((m:any)=>({id:m.id,userId:m.user_id,name:m.name,email:m.email,role:m.role})),
@@ -42,7 +44,18 @@ app.use('/api',async(req,res)=>{
   if(p==='actions'&&method==='POST'){
    const title=str(v.title,160);if(!title){fail('Enter an action title.');return}const did=str(v.datasetId,100)||'uci-retail-ii';if(!await datasetAllowed(did)){fail('Dataset not found.',404);return}
    const due=str(v.dueDate,10);if(due&&!/^\d{4}-\d{2}-\d{2}$/.test(due)){fail('Use an ISO due date.');return}
-   const r=check(await db.from(prefix+'actions').insert({workspace_id:wid,dataset_id:did,title,description:str(v.description),evidence:str(v.evidence),owner:str(v.owner,160)||'Unassigned',priority:['High','Medium','Low'].includes(v.priority)?v.priority:'Medium',due_date:due}).select().single());res.status(201).json(action(r));return;
+   const row={workspace_id:wid,dataset_id:did,title,description:str(v.description),evidence:str(v.evidence),owner:str(v.owner,160)||'Unassigned',priority:['High','Medium','Low'].includes(v.priority)?v.priority:'Medium',due_date:due};
+   const actionsTable=db.from(prefix+'actions');
+   if(did===reorderDatasetId){
+    if(typeof v.requestId!=='string'||!uuidPattern.test(v.requestId)){fail('Missing or invalid reorder request ID.');return}
+    const created=check(await actionsTable.upsert({...row,id:v.requestId},{onConflict:'id',ignoreDuplicates:true}).select().maybeSingle());
+    if(created){res.status(201).json(action(created));return}
+    const saved=check(await actionsTable.select('*').eq('id',v.requestId).eq('workspace_id',wid).eq('dataset_id',reorderDatasetId).maybeSingle());
+    if(!saved){fail('The reorder could not be saved. Generate a fresh plan and try again.',409);return}
+    if(saved.description!==row.description||saved.evidence!==row.evidence){fail('This reorder was already saved with a different quantity. Open it on the Action Board.',409);return}
+    res.json(action(saved));return;
+   }
+   const r=check(await actionsTable.insert(row).select().single());res.status(201).json(action(r));return;
   }
   if(parts[0]==='actions'&&parts.length===2){
    const current=check(await db.from(prefix+'actions').select('*').eq('id',parts[1]).eq('workspace_id',wid).maybeSingle());if(!current){fail('Action not found.',404);return}
