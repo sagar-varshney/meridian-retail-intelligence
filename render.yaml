@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: meridian-v2-preview
+    runtime: static
+    branch: v2/reorder-recommendations
+    buildCommand: corepack pnpm install --frozen-lockfile && corepack pnpm run build:preview
+    staticPublishPath: ./dist
+    envVars:
+      - key: NODE_VERSION
+        value: "24.24.0"
+    routes:
+      - type: rewrite
+        source: /reorder
+        destination: /index.html

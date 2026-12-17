@@ -21,6 +21,10 @@ The sales CSV takes `date,sku,units_sold`, with one total per SKU per calendar d
 
 The recommendation uses the average daily units sold over those 28 days. It rounds the expected demand through lead time, a seven-day review cycle and a three-day buffer up to a whole unit. It subtracts on-hand and incoming units and rounds the positive shortfall up to a full pack. Incomplete histories are flagged because a missing row differs from an observed zero. Sales during stockouts can understate demand. The planner creates a draft for review and export, and the sample demonstrates the calculation.
 
+### Render preview
+
+Connect [the Render Blueprint](render.yaml) from `v2/reorder-recommendations`. It defines one static site named `meridian-v2-preview` with the planner at the root and at `/reorder`. The preview build uses `pnpm run build:preview` and publishes `dist`. It requires no Supabase credentials.
+
 ## Features and data
 
 The header includes sign-out and System / Light / Dark appearance controls. Theme choice is remembered on the device. Managers can use **Add data** beside the dataset selector to import another CSV; imported datasets are stored privately in their workspace.

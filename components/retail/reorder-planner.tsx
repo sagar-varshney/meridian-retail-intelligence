@@ -63,7 +63,7 @@ function QuantityReview({row, priorQuantity, save, close}: {
   </Dialog>;
 }
 
-export default function ReorderPlanner() {
+export default function ReorderPlanner({preview = false}: {preview?: boolean}) {
   const [uploads, setUploads] = useState<Partial<Record<FileKind, CsvFile>>>({});
   const [plan, setPlan] = useState<ReorderPlan | null>(null);
   const [reviews, setReviews] = useState<Map<string, number>>(new Map());
@@ -156,7 +156,7 @@ export default function ReorderPlanner() {
       <a href="/" aria-label="Meridian home"><Logo/></a>
       <div className="reorder-top-actions">
         <ThemeControl/>
-        <a className="button" href="/"><ArrowLeft size={15}/>Workspace</a>
+        {!preview && <a className="button" href="/"><ArrowLeft size={15}/>Workspace</a>}
       </div>
     </header>
     <main className="reorder-main">
