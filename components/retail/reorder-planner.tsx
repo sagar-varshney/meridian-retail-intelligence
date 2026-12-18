@@ -70,8 +70,7 @@ function QuantityReview({row, priorQuantity, save, close}: {
   </Dialog>;
 }
 
-export default function ReorderPlanner({preview = false, board}: {preview?: boolean; board?: ReorderBoard}) {
-  const workspaceUrl = preview ? import.meta.env.VITE_WORKSPACE_PREVIEW_URL : '/?view=reorder';
+export default function ReorderPlanner({board}: {board?: ReorderBoard}) {
   const [uploads, setUploads] = useState<Partial<Record<ReorderInput, CsvFile>>>({});
   const [fileErrors, setFileErrors] = useState<Partial<Record<ReorderInput, string>>>({});
   const [plan, setPlan] = useState<ReorderPlan | null>(null);
@@ -194,7 +193,7 @@ export default function ReorderPlanner({preview = false, board}: {preview?: bool
       <a href="/" aria-label="Meridian home"><Logo/></a>
       <div className="reorder-top-actions">
         <ThemeControl/>
-        {workspaceUrl && <a className="button" href={workspaceUrl}><ArrowLeft size={15}/>Workspace</a>}
+        <a className="button" href="/?view=reorder"><ArrowLeft size={15}/>Workspace</a>
       </div>
     </header>}
     <div className={'reorder-main'+(board?' reorder-workspace':'')}>

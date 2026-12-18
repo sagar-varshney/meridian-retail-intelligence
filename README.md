@@ -1,6 +1,6 @@
 # Meridian Retail Intelligence — Render + Supabase
 
-Meridian brings the original retail analytics workspace and the reorder planner together on the main site. The submitted minor project is tagged `v1.0.0` at commit `9a22829`.
+Meridian combines retail analytics, inventory planning and a shared Action Board in one workspace.
 
 **Live website:** [Open Meridian Retail Intelligence](https://meridian-retail-intelligence.onrender.com)
 
@@ -33,11 +33,11 @@ The results show stockout days summed across SKUs, average end-of-day stock, unf
 
 Choose **Run real retail backtest** on the Reorder planner. This compares the two policies for 109 SKUs at store STR-1006 over 84 days (31 January–24 April 2026), using Jimmy Smith’s published sales, starting stock and unit costs. The replay uses gross units sold as a demand proxy and fills days without a recorded sale with zero. The highest-volume store was selected using only the preceding 28 days, with eligible SKUs required to have a positive sale in that window, unambiguous daily stock coverage over the window, and a positive unit cost at the snapshot. For interval-based records, the date endpoints are treated as inclusive and the snapshot value is treated as end-of-day stock.
 
-Set the annual carrying rate and cost per SKU order line to compare the weekly baseline, current v2 and the cost-tuned candidate. Carrying cost is average on-hand value × annual rate × replay days / 365. Ordering cost is the number of positive SKU order lines × the assumed cost per line. The default rates are 20% and 5.00 in the source's unspecified currency. Shared purchase-order costs, freight and lost margin fall outside the estimate. Editing the rates reprices the three policies with their existing settings.
+Set the annual carrying rate and cost per SKU order line to compare the weekly baseline, Meridian's current policy and the cost-tuned candidate. Carrying cost is average on-hand value × annual rate × replay days / 365. Ordering cost is the number of positive SKU order lines × the assumed cost per line. The default rates are 20% and 5.00 in the source's unspecified currency. Shared purchase-order costs, freight and lost margin fall outside the estimate. Editing the rates reprices the three policies with their existing settings.
 
-The selection searched 980 settings per lead time across 22 store-periods, including earlier test stores. It considered review cadence, demand window, recent-demand weight and buffer. A candidate had to lower combined costs against current v2 across selection and match or improve stockout SKU-days and unfilled units against both comparators in each selection period. The 3- and 14-day settings retained the current policy because no qualifying candidate reduced cost. At seven days the candidate uses daily review, with 75% weight on the last seven days, 25% on the last 21 days and an eight-day buffer.
+The selection searched 980 settings per lead time across 22 store-periods, including earlier test stores. It considered review cadence, demand window, recent-demand weight and buffer. A candidate had to lower combined costs against the current policy across selection and match or improve stockout SKU-days and unfilled units against both comparators in each selection period. The 3- and 14-day settings retained the current policy because no qualifying candidate reduced cost. At seven days the candidate uses daily review, with 75% weight on the last seven days, 25% on the last 21 days and an eight-day buffer.
 
-At seven days, the candidate saved 1.13 against the weekly baseline and 13.29 against current v2 in STR-1006, a store included in selection. The three policies recorded six, three and three stockout SKU-days for the baseline, current v2 and the candidate respectively. In six fresh test stores (346 store-SKU series) the candidate saved 222.07 versus the weekly baseline and stockout SKU-days fell from three to one. It cost 4.18 more than current v2 across those stores, with the same stockout counts, so the planner continues to use current v2 for its reorder recommendations. At 3 and 14 days, some stores had more stockouts than the weekly baseline under the retained rules. Recorded sales can understate demand, and lead times, open orders and packs are assumed. [Per-store evidence](public/data/reorder/retail-case/cost-tuning-results.json)
+At seven days, the candidate saved 1.13 against the weekly baseline and 13.29 against the current policy in STR-1006, a store included in selection. The three policies recorded six, three and three stockout SKU-days for the baseline, the current policy and the candidate respectively. In six fresh test stores (346 store-SKU series) the candidate saved 222.07 versus the weekly baseline and stockout SKU-days fell from three to one. It cost 4.18 more than the current policy across those stores, with the same stockout counts, so the planner continues to use the current policy for its reorder recommendations. At 3 and 14 days, some stores had more stockouts than the weekly baseline under the retained rules. Recorded sales can understate demand, and lead times, open orders and packs are assumed. [Per-store evidence](public/data/reorder/retail-case/cost-tuning-results.json)
 
 After downloading [the publisher archive](https://data.mendeley.com/datasets/27x8mjm8k4/1), reproduce the extract and the tuning evidence:
 
@@ -52,11 +52,11 @@ The extractor checks both published CSV hashes. The evaluator uses the same inve
 
 Sign in to the [Meridian workspace](https://meridian-retail-intelligence.onrender.com/?view=reorder), review a quantity, then use **Save to Action Board**. Open the board and select **Reorder planner** as the action source to see the task and its calculation. Workspace members can assign, update, and comment on that task using the usual board controls.
 
-The [public planner](https://meridian-retail-intelligence.onrender.com/reorder) supports CSV upload, review and export without an account. Use **Workspace** to sign in and save tasks. Existing preview members can open their earlier datasets, saved views and Action Board items by selecting the workspace marked **(preview)** in **Workspace settings**.
+The [public planner](https://meridian-retail-intelligence.onrender.com/reorder) supports CSV upload, review and export without an account. Use **Workspace** to sign in and save tasks.
 
 ### Deployment
 
-The production Render web service builds from `main` with `pnpm run build` and starts with `node dist-server/index.js`. It uses the existing Supabase URL and publishable key. Apply [the unified workspace migration](supabase/unified-workspace.sql) before deploying on an existing Meridian project. A new database needs [the original schema](supabase/schema.sql) and [the preview schema](supabase/v2-schema.sql) first. The unified app uses each workspace’s existing tables and private storage bucket, with access enforced by its membership policies.
+The production Render web service builds from `main` with `pnpm run build` and starts with `node dist-server/index.js`. It uses the existing Supabase URL and publishable key. Set up the database using the instructions below. The [redirect Blueprint](render.yaml) keeps old planner and workspace bookmarks pointed at the production site.
 
 ## Features and data
 
@@ -115,7 +115,7 @@ The app opens at http://localhost:3000. For frontend HMR, run `pnpm run dev` in 
 
 ## Supabase setup
 
-Apply `supabase/v2-schema.sql` once for this branch. It defines the v2 tables, RLS policies, a private upload bucket, transactional action-history triggers and a workspace bootstrap RPC. The submitted v1 release uses `supabase/schema.sql`.
+For a new project, apply [the Meridian schema](supabase/schema.sql) once. It defines the workspace tables, membership policies, private upload bucket and action-history triggers.
 
 Only the project URL and publishable key are needed. The API verifies each bearer token with `auth.getUser` and queries Supabase as that user; no service-role key is used. RLS independently protects workspace records and files. New members are linked by a confirmed email address. User metadata is used for display names, never role authorization.
 

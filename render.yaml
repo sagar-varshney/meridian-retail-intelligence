@@ -1,32 +1,27 @@
+# Existing bookmark redirects. The Meridian application runs on the original web service.
 services:
   - type: web
     name: meridian-v2-preview
     runtime: static
-    branch: v2/reorder-recommendations
-    buildCommand: corepack pnpm install --frozen-lockfile && corepack pnpm run build:preview
-    staticPublishPath: ./dist
-    envVars:
-      - key: NODE_VERSION
-        value: "24.24.0"
-      - key: VITE_WORKSPACE_PREVIEW_URL
-        value: https://meridian-v2-workspace.onrender.com/?view=reorder
+    branch: main
+    buildCommand: "true"
+    staticPublishPath: ./deploy/redirect
     routes:
-      - type: rewrite
+      - type: redirect
         source: /reorder
-        destination: /index.html
+        destination: https://meridian-retail-intelligence.onrender.com/reorder
+      - type: redirect
+        source: /*
+        destination: https://meridian-retail-intelligence.onrender.com/*
   - type: web
     name: meridian-v2-workspace
     runtime: node
     plan: free
     region: singapore
-    branch: v2/reorder-recommendations
-    buildCommand: corepack pnpm install --frozen-lockfile && corepack pnpm run build
-    startCommand: node dist-server/index.js
+    branch: main
+    buildCommand: "true"
+    startCommand: node deploy/redirect-workspace.mjs
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: "24.24.0"
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_PUBLISHABLE_KEY
-        sync: false

@@ -46,7 +46,7 @@ export default function RetailInventoryCase() {
     <div className="panel-heading">
       <div>
         <h2 id="retail-case-heading">Real retail backtest</h2>
-        <p>Compare the cost-tuned candidate, current v2 and the weekly baseline using published retail data.</p>
+        <p>Compare the cost-tuned candidate, the current policy and the weekly baseline using published retail data.</p>
       </div>
       <button className="button primary" disabled={busy} onClick={load}>
         <ChartNoAxesCombined size={16}/>{busy ? 'Running…' : 'Run real retail backtest'}
@@ -97,7 +97,7 @@ export default function RetailInventoryCase() {
                 <td rowSpan={3}>{costs?.breakEvenOrderCost != null ? amount.format(costs.breakEvenOrderCost) : '—'}</td>
               </tr>
               <tr>
-                <th scope="row">Current v2</th><td>{num(previous.stockouts)}</td><td>{num(previous.unfilled)}</td><td>{num(previous.orders)}</td>
+                <th scope="row">Current policy</th><td>{num(previous.stockouts)}</td><td>{num(previous.unfilled)}</td><td>{num(previous.orders)}</td>
                 <td>{amount.format(previous.averageInventory)}</td><td>{amount.format(previous.averageValue)}</td>
                 <td>{current != null ? amount.format(current) : '—'}</td>
               </tr>
@@ -115,7 +115,7 @@ export default function RetailInventoryCase() {
         <p>{data.evidence.holdoutFrom} to {data.evidence.holdoutTo} · {data.evidence.results[0].holdout.reduce((total, store) => total + store.skus, 0)} store-SKU series. Policy settings were selected using {data.evidence.selectionWindows} other store-periods.</p>
         <div className="reorder-table-wrap" role="region" aria-label="Held-out retail comparison" tabIndex={0}>
           <table className="backtest-table">
-            <thead><tr><th scope="col">Lead time</th><th scope="col">Stockout SKU-days <small>Baseline / v2 / Candidate</small></th><th scope="col">Unfilled units <small>Baseline / v2 / Candidate</small></th><th scope="col">SKU order lines <small>Baseline / v2 / Candidate</small></th><th scope="col">Candidate savings <small>vs. weekly baseline</small></th><th scope="col">Candidate savings <small>vs. current v2</small></th></tr></thead>
+            <thead><tr><th scope="col">Lead time</th><th scope="col">Stockout SKU-days <small>Baseline / Current / Candidate</small></th><th scope="col">Unfilled units <small>Baseline / Current / Candidate</small></th><th scope="col">SKU order lines <small>Baseline / Current / Candidate</small></th><th scope="col">Candidate savings <small>vs. weekly baseline</small></th><th scope="col">Candidate savings <small>vs. the current policy</small></th></tr></thead>
             <tbody>{data.evidence.results.map(result => {
               const total = (policy: 'baseline' | 'previous' | 'tuned', metric: 'stockouts' | 'unfilled' | 'averageValue' | 'orders') =>
                 result.holdout.reduce((sum, store) => sum + store[policy][metric], 0);
@@ -134,13 +134,13 @@ export default function RetailInventoryCase() {
             })}</tbody>
           </table>
         </div>
-        <p>At the tuning rates, the 7-day candidate saved against the weekly baseline in all six stores, with no added stockouts. Its pooled cost was higher than current v2, so reorder recommendations still use current v2. At 3 and 14 days, some test stores had more stockouts than the weekly baseline under both v2 policies.</p>
+        <p>At the tuning rates, the 7-day candidate saved against the weekly baseline in all six stores, with no added stockouts. Its pooled cost was higher than the current policy, so reorder recommendations still use the current policy. At 3 and 14 days, some test stores had more stockouts than the weekly baseline under the current policy and candidate.</p>
         <p><a className="text-button" href={folder + evidenceFile} download>Download per-store results</a></p>
       </details>
       <details className="backtest-breakdown retail-case-copy">
         <summary>Data selection and assumptions</summary>
         <p>The store was selected by sales volume in the 28 days before the replay. {num(data.metadata.scoredSkus)} of {num(data.metadata.candidateSkus)} SKUs with sales passed the stock coverage and unit-cost checks. Returns were excluded and days with no recorded sale were filled with zero.</p>
-        <p>All policies start from the same published stock levels, with no initial open orders and single-unit packs. The candidate uses daily review, with 75% weight on the 7-day sales average and 25% on the 21-day average plus an 8-day buffer at a 7-day lead time. At 3 and 14 days it uses current v2. The baseline reviews weekly with a 7-day average and a 3-day buffer. Each SKU uses its snapshot unit cost.</p>
+        <p>All policies start from the same published stock levels, with no initial open orders and single-unit packs. The candidate uses daily review, with 75% weight on the 7-day sales average and 25% on the 21-day average plus an 8-day buffer at a 7-day lead time. At 3 and 14 days it uses the current policy. The baseline reviews weekly with a 7-day average and a 3-day buffer. Each SKU uses its snapshot unit cost.</p>
         <p>Recorded sales are a demand proxy. The source shows stock at or below zero on {num(data.metadata.observedAtOrBelowZero)} of {num(data.metadata.observedStockSkuDays)} observable replay SKU-days. Unobserved demand may have been higher. The baseline is a simulated policy.</p>
         <p>Carrying cost is average stock value × annual rate × replay days / 365. Ordering cost is charged when a positive quantity is ordered for a SKU. Several SKU lines can share a purchase order. The estimates exclude shared purchase-order costs, freight and lost margin.</p>
       </details>
