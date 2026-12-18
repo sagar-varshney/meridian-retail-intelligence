@@ -4,6 +4,7 @@ import {buildReorderPlan, inventoryColumns, orderDraftColumns, reorderLimits, re
 import {downloadCSV, num} from '@/lib/retail';
 import {reorderAction, type ReviewableReorder} from '@/lib/reorder-action';
 import {Badge, Dialog, Logo, Pager} from './ui';
+import InventoryBacktestPanel from './inventory-backtest';
 import ThemeControl from './theme-control';
 import './reorder-planner.css';
 
@@ -13,6 +14,7 @@ const files = {
 };
 const fileKinds = ['sales', 'inventory'] as const;
 const pageSize = 20;
+const sampleSnapshot = '2026-10-28';
 
 type CsvFile = {name: string; content: string};
 type EligibleRow = ReviewableReorder;
@@ -72,6 +74,7 @@ export default function ReorderPlanner({preview = false, board}: {preview?: bool
   const [uploads, setUploads] = useState<Partial<Record<ReorderInput, CsvFile>>>({});
   const [fileErrors, setFileErrors] = useState<Partial<Record<ReorderInput, string>>>({});
   const [plan, setPlan] = useState<ReorderPlan | null>(null);
+  const [planVersion, setPlanVersion] = useState(0);
   const [reviews, setReviews] = useState<Map<string, number>>(new Map());
   const [selected, setSelected] = useState<EligibleRow | null>(null);
   const [page, setPage] = useState(0);
@@ -118,6 +121,7 @@ export default function ReorderPlanner({preview = false, board}: {preview?: bool
     const result = buildReorderPlan(sales.content, inventory.content);
     clearPlan();
     setPlan(result);
+    setPlanVersion(previous => previous + 1);
     setNotice(`Recommendations calculated for ${num(result.rows.length)} SKUs.`);
   }
 
@@ -230,7 +234,7 @@ export default function ReorderPlanner({preview = false, board}: {preview?: bool
             <p>Inventory columns <code>{files.inventory.columns.join(', ')}</code></p>
             <p>Use the same SKU codes in both files and one inventory snapshot taken after the store closes. Include one total for each of the {reorderPolicy.historyDays} calendar days ending on the snapshot date, with explicit zeros on days with no sales.</p>
             <p>The target covers supplier lead time plus a {reorderPolicy.reviewDays}-day review cycle and {reorderPolicy.bufferDays} extra days. Count incoming units expected by the end of the lead time. Meridian subtracts stock and incoming units from the target and rounds any shortfall up to a full pack.</p>
-            <p>Each file supports up to 20,000 rows and 3 MB. Use dates in YYYY-MM-DD format and sales in whole units.</p>
+            <p>Each file supports up to 20,000 rows and 3 MB. Use dates in YYYY-MM-DD format and sales in whole units. For a backtest, load the replay period separately after generating recommendations.</p>
           </details>
           {error && <p className="reorder-error negative" role="alert">{error}</p>}
           <button type="submit" className="button primary" disabled={busy || savingSku !== null || !uploads.sales || !uploads.inventory}>
@@ -246,6 +250,7 @@ export default function ReorderPlanner({preview = false, board}: {preview?: bool
             <p>Stock as of {plan.asOf} · Sales from {plan.salesFrom} to {plan.asOf}</p>
           </div>
           <div className="reorder-result-actions">
+            <a className="button" href="#inventory-backtest-heading">Compare reorder policies</a>
             {board && <button className="button" disabled={savingSku !== null} onClick={board.open}>Open Action Board</button>}
             <button className="button" disabled={!reviewed.length} onClick={exportOrder}><Download size={16}/>Export order draft</button>
           </div>
@@ -295,6 +300,9 @@ export default function ReorderPlanner({preview = false, board}: {preview?: bool
         </div>
         {plan.rows.length > pageSize && <Pager page={page} total={plan.rows.length} size={pageSize} onChange={setPage}/>}
       </section>}
+      {plan && uploads.sales && <InventoryBacktestPanel key={planVersion}
+        plan={plan} salesCsv={uploads.sales.content}
+        sample={plan.asOf===sampleSnapshot && uploads.sales.name===files.sales.sample && uploads.inventory?.name===files.inventory.sample}/>}
     </div>
     {selected && <QuantityReview row={selected} priorQuantity={reviews.get(selected.sku)} close={() => setSelected(null)}
       save={({sku, quantity}) => {

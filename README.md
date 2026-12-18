@@ -21,6 +21,14 @@ The sales CSV takes `date,sku,units_sold`, with one total per SKU per calendar d
 
 The recommendation uses the average daily units sold over those 28 days. It rounds the expected demand through lead time, a seven-day review cycle and a three-day buffer up to a whole unit. It subtracts on-hand and incoming units and rounds the positive shortfall up to a full pack. Incomplete histories are flagged because a missing row differs from an observed zero. Sales during stockouts can understate demand. The planner creates a draft for review and export, and the sample demonstrates the calculation.
 
+### Inventory backtest
+
+Load the sample inputs and choose **Compare reorder policies → Run sample backtest**, or supply your own replay demand CSV in the daily sales format. The replay starts the day after the snapshot. It requires 7–365 days with explicit zero-demand rows and complete coverage for each scored SKU. The synthetic sample includes 42 replay days. [Download sample replay](public/data/reorder/meridian-sample-replay.csv)
+
+Meridian uses a rolling 28-day average and the baseline uses the last seven days. Both calculate each order at the previous close from completed days. Starting stock, initial incoming stock, supplier lead times, pack sizes, review cadence, and buffer are identical. Initial incoming stock is assumed to arrive at the end of its lead time. Unfilled demand is treated as lost sales, with no budget cap.
+
+The totals show stockout days summed across SKUs, average end-of-day inventory across all included SKUs, and unfilled units. The sample ties at four stockout SKU-days and 17 unfilled units. Meridian averages 65.93 units on hand and the baseline averages 78.31. One SKU is excluded for a missing historical day. The results describe this simulated replay. Recorded sales may understate real demand, and real performance requires validation with a retailer.
+
 ### Render preview
 
 The [v2 workspace preview](https://meridian-v2-workspace.onrender.com/) includes the analytics workspace and Action Board. Sign in with your Meridian account, open **Reorder planner** from the sidebar, review a quantity, then use **Save to Action Board**. Open the board and select **Reorder planner** as the action source to see the task and its calculation. Workspace members can assign, update, and comment on that task using the usual board controls.

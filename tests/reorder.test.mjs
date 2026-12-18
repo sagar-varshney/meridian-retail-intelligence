@@ -3,9 +3,43 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {buildReorderPlan, orderDraftColumns, validateReorderInput} from '../lib/reorder.ts';
 import {reorderAction, reorderDatasetId} from '../lib/reorder-action.ts';
+import {backtestInventory} from '../lib/inventory-backtest.ts';
 
 const sales = readFileSync(new URL('../public/data/reorder/meridian-sample-sales.csv', import.meta.url), 'utf8');
 const inventory = readFileSync(new URL('../public/data/reorder/meridian-sample-inventory.csv', import.meta.url), 'utf8');
+const replay = readFileSync(new URL('../public/data/reorder/meridian-sample-replay.csv', import.meta.url), 'utf8');
+
+test('the sample replays the same 42 days for both policies and reports comparable totals', () => {
+  const result = backtestInventory(buildReorderPlan(sales, inventory), sales, replay);
+  assert.equal(result.days, 42);
+  assert.equal(result.rows.length, 4);
+  assert.deepEqual(result.excluded, [{sku: 'PAPER-05', reason: 'Incomplete 28-day sales history.'}]);
+  assert.equal(result.meridian.stockoutDays, 4);
+  assert.equal(result.baseline.stockoutDays, 4);
+  assert.equal(result.meridian.lostUnits, 17);
+  assert.equal(result.baseline.lostUnits, 17);
+  assert.equal(result.meridian.averageInventory.toFixed(2), '65.93');
+  assert.equal(result.baseline.averageInventory.toFixed(2), '78.31');
+});
+
+test('orders cannot see future demand or arrive before their lead time', () => {
+  const stock = 'as_of,sku,product,on_hand,incoming_units,lead_time_days,pack_size\n2026-10-28,TEST,Test SKU,0,2,2,2';
+  const history = 'date,sku,units_sold\n' +
+    Array.from({length: 28}, (_, i) => `2026-10-${String(i + 1).padStart(2, '0')},TEST,0`).join('\n');
+  const demand = 'date,sku,units_sold\n2026-10-29,TEST,3\n2026-10-30,TEST,1\n2026-10-31,TEST,1\n' +
+    '2026-11-01,TEST,0\n2026-11-02,TEST,0\n2026-11-03,TEST,0\n2026-11-04,TEST,0';
+  const result = backtestInventory(buildReorderPlan(history, stock), history, demand);
+  assert.deepEqual(result.meridian, {stockoutDays: 1, averageInventory: 1 / 7, lostUnits: 3});
+  assert.deepEqual(result.baseline, result.meridian);
+});
+
+test('the backtest rejects overlapping and too-short replays and excludes gaps', () => {
+  const plan = buildReorderPlan(sales, inventory);
+  assert.throws(() => backtestInventory(plan, sales, replay.replace('2026-10-29', '2026-10-28')), /after the inventory snapshot/);
+  assert.throws(() => backtestInventory(plan, sales, replay.split('\n').slice(0, 6).join('\n')), /between 7 and 365/);
+  const gapped = replay.split('\n').filter(line => !line.startsWith('2026-10-29,KETTLE-01,')).join('\n');
+  assert.ok(backtestInventory(plan, sales, gapped).excluded.some(row => row.sku === 'KETTLE-01' && row.reason.includes('2026-10-29')));
+});
 
 test('upload validation identifies an exported draft in either file slot', () => {
   const draft = '\uFEFF' + orderDraftColumns.map(column => `"${column}"`).join(',') +

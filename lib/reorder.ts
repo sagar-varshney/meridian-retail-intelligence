@@ -13,7 +13,7 @@ const inputFiles = {
 
 export type ReorderInput = keyof typeof inputFiles;
 
-const millisecondsPerDay = 86_400_000;
+export const millisecondsPerDay = 86_400_000;
 const maxUnits = 1_000_000;
 
 type Stock = {
@@ -75,7 +75,7 @@ export function validateReorderInput(csv: string, kind: ReorderInput) {
   readTable(csv, columns, label);
 }
 
-function parseDate(value: string, label: string) {
+export function parseDate(value: string, label: string) {
   const timestamp = /^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(`${value}T00:00:00Z`) : NaN;
   if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== value) {
     throw new Error(`${label} must be a calendar date in YYYY-MM-DD format.`);
@@ -95,6 +95,29 @@ function checkSku(sku: string, source: string) {
   if (!sku || sku.length > 80 || /[\r\n\t]/.test(sku)) {
     throw new Error(`${source} needs a single-line SKU of up to 80 characters.`);
   }
+}
+
+export function readDailySales(csv: string, label: string) {
+  const daily = new Map<string, Map<number, number>>();
+  for (const {fields, source} of readTable(csv, salesColumns, label)) {
+    const {date, sku} = fields;
+    const day = parseDate(date, `${source} date`);
+    checkSku(sku, source);
+    const units = readWholeNumber(fields.units_sold, `${source} units_sold`);
+    const skuDays = daily.get(sku) ?? new Map<number, number>();
+    if (skuDays.has(day)) throw new Error(`${source} duplicates the daily sales total for ${sku} on ${date}.`);
+    skuDays.set(day, units);
+    daily.set(sku, skuDays);
+  }
+  return daily;
+}
+
+export function replenishment(unitsSold: number, historyDays: number, leadDays: number, inventoryPosition: number, packSize: number) {
+  const coverageDays = leadDays + reorderPolicy.reviewDays + reorderPolicy.bufferDays;
+  const targetUnits = Math.ceil(unitsSold * coverageDays / historyDays);
+  const shortfall = Math.max(0, targetUnits - inventoryPosition);
+  const suggestedUnits = Math.ceil(shortfall / packSize) * packSize;
+  return {coverageDays, targetUnits, shortfall, suggestedUnits};
 }
 
 export function buildReorderPlan(salesCsv: string, inventoryCsv: string): ReorderPlan {
@@ -121,49 +144,35 @@ export function buildReorderPlan(salesCsv: string, inventoryCsv: string): Reorde
     });
   }
 
-  const {historyDays, reviewDays, bufferDays} = reorderPolicy;
-  const dates = Array.from({length: historyDays}, (_, index) =>
-    new Date(snapshotDay - (historyDays - 1 - index) * millisecondsPerDay).toISOString().slice(0, 10));
-  const salesFrom = dates[0];
+  const {historyDays} = reorderPolicy;
+  const days = Array.from({length: historyDays}, (_, index) => snapshotDay - (historyDays - 1 - index) * millisecondsPerDay);
+  const salesFrom = new Date(days[0]).toISOString().slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(salesFrom)) {
     throw new Error('The inventory snapshot needs at least 28 preceding calendar dates including the snapshot day.');
   }
-  const sales = new Map<string, Map<string, number>>();
-  const seen = new Map<string, Set<string>>();
-  for (const {fields, source} of readTable(salesCsv, inputFiles.sales.columns, inputFiles.sales.label)) {
-    const {date, sku} = fields;
-    const day = parseDate(date, `${source} date`);
-    checkSku(sku, source);
-    const units = readWholeNumber(fields.units_sold, `${source} units_sold`);
-    if (day > snapshotDay) throw new Error(`${source} includes sales after the inventory snapshot (${asOf}).`);
-    const skuDates = seen.get(sku) ?? new Set<string>();
-    if (skuDates.has(date)) throw new Error(`${source} duplicates the daily sales total for ${sku} on ${date}.`);
-    skuDates.add(date);
-    seen.set(sku, skuDates);
-    if (date < salesFrom) continue;
-    const daily = sales.get(sku) ?? new Map<string, number>();
-    daily.set(date, units);
-    sales.set(sku, daily);
+  const sales = readDailySales(salesCsv, inputFiles.sales.label);
+  for (const [sku, daily] of sales) {
+    for (const [day] of daily) {
+      if (day > snapshotDay) throw new Error(`Daily sales CSV includes sales after the inventory snapshot (${asOf}) for ${sku}.`);
+      if (day < days[0]) daily.delete(day);
+    }
+    if (!daily.size) sales.delete(sku);
   }
 
   const rows: ReorderRow[] = [];
   for (const [sku, stock] of inventory) {
     const daily = sales.get(sku);
-    const missingDates = dates.filter(date => !daily?.has(date));
+    const missingDates = days.filter(day => !daily?.has(day)).map(day => new Date(day).toISOString().slice(0, 10));
     if (!daily || missingDates.length) {
       rows.push({sku, product: stock.product, status: 'needs-data', reason: 'missing-sales', missingDates});
       continue;
     }
 
     const unitsSold = [...daily.values()].reduce((total, units) => total + units, 0);
-    const coverageDays = stock.leadDays + reviewDays + bufferDays;
-    const targetUnits = Math.ceil(unitsSold * coverageDays / historyDays);
     const inventoryPosition = stock.onHand + stock.incoming;
-    const shortfall = Math.max(0, targetUnits - inventoryPosition);
-    const suggestedUnits = Math.ceil(shortfall / stock.packSize) * stock.packSize;
+    const recommendation = replenishment(unitsSold, historyDays, stock.leadDays, inventoryPosition, stock.packSize);
     rows.push({
-      ...stock, sku, status: suggestedUnits ? 'reorder' : 'hold', unitsSold,
-      coverageDays, targetUnits, inventoryPosition, shortfall, suggestedUnits,
+      ...stock, ...recommendation, sku, status: recommendation.suggestedUnits ? 'reorder' : 'hold', unitsSold, inventoryPosition,
     });
   }
   for (const sku of sales.keys()) {
