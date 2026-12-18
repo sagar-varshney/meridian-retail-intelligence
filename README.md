@@ -37,13 +37,13 @@ Set the annual carrying rate and cost per SKU order line to compare the weekly b
 
 The selection searched 980 settings per lead time across 22 store-periods, including earlier test stores. It considered review cadence, demand window, recent-demand weight and buffer. A candidate had to lower combined costs against current v2 across selection and match or improve stockout SKU-days and unfilled units against both comparators in each selection period. The 3- and 14-day settings retained the current policy because no qualifying candidate reduced cost. At seven days the candidate uses daily review, with 75% weight on the last seven days, 25% on the last 21 days and an eight-day buffer.
 
-At seven days, the candidate saved 1.13 against the weekly baseline and 13.29 against current v2 in STR-1006, a store included in selection. The three policies recorded six, three and three stockout SKU-days for the baseline, current v2 and the candidate respectively. In six fresh test stores (346 store-SKU series) the candidate saved 222.07 versus the weekly baseline and stockout SKU-days fell from three to one. It cost 4.18 more than current v2 across those stores, with the same stockout counts, so the planner continues to use current v2 for its reorder recommendations. At 3 and 14 days, some stores had more stockouts than the weekly baseline under the retained rules. Recorded sales can understate demand, and lead times, open orders and packs are assumed. [Per-store evidence](public/data/reorder/retail-case/tuning-results.json)
+At seven days, the candidate saved 1.13 against the weekly baseline and 13.29 against current v2 in STR-1006, a store included in selection. The three policies recorded six, three and three stockout SKU-days for the baseline, current v2 and the candidate respectively. In six fresh test stores (346 store-SKU series) the candidate saved 222.07 versus the weekly baseline and stockout SKU-days fell from three to one. It cost 4.18 more than current v2 across those stores, with the same stockout counts, so the planner continues to use current v2 for its reorder recommendations. At 3 and 14 days, some stores had more stockouts than the weekly baseline under the retained rules. Recorded sales can understate demand, and lead times, open orders and packs are assumed. [Per-store evidence](public/data/reorder/retail-case/cost-tuning-results.json)
 
 After downloading [the publisher archive](https://data.mendeley.com/datasets/27x8mjm8k4/1), reproduce the extract and the tuning evidence:
 
 ```sh
 python3 analytics/build_retail_inventory_case.py /path/to/unzipped/retail/files --tuning-output /tmp/meridian-tuning.json
-node analytics/evaluate_reorder_tuning.mjs /tmp/meridian-tuning.json public/data/reorder/retail-case/tuning-results.json
+node analytics/evaluate_reorder_tuning.mjs /tmp/meridian-tuning.json public/data/reorder/retail-case/cost-tuning-results.json
 ```
 
 The extractor checks both published CSV hashes. The evaluator uses the same inventory simulator as the planner. [Attribution and licence](DATA_LICENSES.md)

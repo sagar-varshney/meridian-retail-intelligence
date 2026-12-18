@@ -5,6 +5,7 @@ import {num} from '@/lib/retail';
 
 const sourceUrl = 'https://data.mendeley.com/datasets/27x8mjm8k4/1';
 const folder = '/data/reorder/retail-case/';
+const evidenceFile = 'cost-tuning-results.json';
 const amount = new Intl.NumberFormat('en-GB', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const signedAmount = new Intl.NumberFormat('en-GB', {minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero'});
 
@@ -19,7 +20,7 @@ export default function RetailInventoryCase() {
     setBusy(true);
     setError('');
     try {
-      const [sales, inventory, replay, metadataText, evidenceText] = await Promise.all(['sales.csv', 'inventory.csv', 'replay.csv', 'metadata.json', 'tuning-results.json'].map(async name => {
+      const [sales, inventory, replay, metadataText, evidenceText] = await Promise.all(['sales.csv', 'inventory.csv', 'replay.csv', 'metadata.json', evidenceFile].map(async name => {
         const response = await fetch(folder + name);
         if (!response.ok) throw new Error('Could not load the retail files. Try again.');
         return response.text();
@@ -134,7 +135,7 @@ export default function RetailInventoryCase() {
           </table>
         </div>
         <p>At the tuning rates, the 7-day candidate saved against the weekly baseline in all six stores, with no added stockouts. Its pooled cost was higher than current v2, so reorder recommendations still use current v2. At 3 and 14 days, some test stores had more stockouts than the weekly baseline under both v2 policies.</p>
-        <p><a className="text-button" href={folder + 'tuning-results.json'} download>Download per-store results</a></p>
+        <p><a className="text-button" href={folder + evidenceFile} download>Download per-store results</a></p>
       </details>
       <details className="backtest-breakdown retail-case-copy">
         <summary>Data selection and assumptions</summary>

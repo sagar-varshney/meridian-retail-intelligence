@@ -13,7 +13,7 @@ const replay = readFileSync(new URL('../public/data/reorder/meridian-sample-repl
 test('the cost-tuned candidate matches the published replay and saves at five per order line', () => {
   const readCaseFile = name => readFileSync(new URL(`../public/data/reorder/retail-case/${name}`, import.meta.url), 'utf8');
   const source = JSON.parse(readCaseFile('metadata.json'));
-  const evidence = JSON.parse(readCaseFile('tuning-results.json'));
+  const evidence = JSON.parse(readCaseFile('cost-tuning-results.json'));
   const scenarios = runRetailInventoryCase(readCaseFile('sales.csv'), readCaseFile('inventory.csv'), readCaseFile('replay.csv'), source);
   assert.equal(source.scoredSkus, 109);
   assert.deepEqual(scenarios.map(scenario => scenario.leadDays), [3, 7, 14]);
@@ -50,7 +50,7 @@ test('the cost-tuned candidate matches the published replay and saves at five pe
 });
 
 test('the seven-day candidate lowers costs against the baseline on each final test store without hurting service', () => {
-  const evidence = JSON.parse(readFileSync(new URL('../public/data/reorder/retail-case/tuning-results.json', import.meta.url), 'utf8'));
+  const evidence = JSON.parse(readFileSync(new URL('../public/data/reorder/retail-case/cost-tuning-results.json', import.meta.url), 'utf8'));
   const {annualRatePercent, costPerOrderLine} = retailTuningCosts;
   assert.deepEqual(evidence.costs, retailTuningCosts);
   const {holdout} = evidence.results.find(result => result.leadDays === 7);

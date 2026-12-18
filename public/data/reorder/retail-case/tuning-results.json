@@ -1,11 +1,7 @@
 {
   "developmentWindows": 9,
-  "selectionWindows": 22,
-  "candidatesPerLeadTime": 980,
-  "costs": {
-    "annualRatePercent": 20,
-    "costPerOrderLine": 5
-  },
+  "selectionWindows": 13,
+  "candidatesPerLeadTime": 140,
   "holdoutFrom": "2026-01-31",
   "holdoutTo": "2026-04-24",
   "holdoutDays": 84,
@@ -20,153 +16,57 @@
       },
       "holdout": [
         {
-          "store": "STR-1305",
-          "skus": 53,
+          "store": "STR-1044",
+          "skus": 89,
           "baseline": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 135.54761904761907,
-            "averageValue": 6666.758728571426,
-            "orders": 38
-          },
-          "previous": {
-            "stockouts": 1,
-            "unfilled": 1,
-            "averageInventory": 121.30952380952377,
-            "averageValue": 5881.806271428571,
-            "orders": 33
+            "stockouts": 3,
+            "unfilled": 5,
+            "averageInventory": 218.20238095238093,
+            "averageValue": 9540.617900000001,
+            "orders": 78
           },
           "tuned": {
             "stockouts": 1,
             "unfilled": 1,
-            "averageInventory": 121.30952380952377,
-            "averageValue": 5881.806271428571,
-            "orders": 33
+            "averageInventory": 192.2619047619049,
+            "averageValue": 8406.216944047617,
+            "orders": 71
           }
         },
         {
-          "store": "STR-1203",
-          "skus": 63,
+          "store": "STR-1109",
+          "skus": 95,
           "baseline": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 157.0952380952381,
-            "averageValue": 8357.31453690476,
-            "orders": 44
-          },
-          "previous": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 138.8214285714285,
-            "averageValue": 7376.985441666667,
-            "orders": 26
-          },
-          "tuned": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 138.8214285714285,
-            "averageValue": 7376.985441666667,
-            "orders": 26
-          }
-        },
-        {
-          "store": "STR-1038",
-          "skus": 60,
-          "baseline": {
-            "stockouts": 1,
-            "unfilled": 1,
-            "averageInventory": 213.0952380952381,
-            "averageValue": 10524.744660714288,
-            "orders": 45
-          },
-          "previous": {
             "stockouts": 2,
-            "unfilled": 2,
-            "averageInventory": 198.03571428571428,
-            "averageValue": 9712.477129761908,
-            "orders": 31
-          },
-          "tuned": {
-            "stockouts": 2,
-            "unfilled": 2,
-            "averageInventory": 198.03571428571428,
-            "averageValue": 9712.477129761908,
-            "orders": 31
-          }
-        },
-        {
-          "store": "STR-1350",
-          "skus": 54,
-          "baseline": {
-            "stockouts": 1,
-            "unfilled": 1,
-            "averageInventory": 159.46428571428567,
-            "averageValue": 7819.3498666666665,
-            "orders": 36
-          },
-          "previous": {
-            "stockouts": 1,
-            "unfilled": 1,
-            "averageInventory": 147.59523809523813,
-            "averageValue": 7207.767158333333,
-            "orders": 32
+            "unfilled": 3,
+            "averageInventory": 241.0952380952381,
+            "averageValue": 11809.884251190484,
+            "orders": 65
           },
           "tuned": {
             "stockouts": 1,
             "unfilled": 1,
-            "averageInventory": 147.59523809523813,
-            "averageValue": 7207.767158333333,
-            "orders": 32
+            "averageInventory": 214.59523809523816,
+            "averageValue": 10484.591679761907,
+            "orders": 54
           }
         },
         {
-          "store": "STR-1107",
-          "skus": 51,
+          "store": "STR-1148",
+          "skus": 72,
           "baseline": {
             "stockouts": 0,
             "unfilled": 0,
-            "averageInventory": 134.10714285714283,
-            "averageValue": 5961.895384523808,
-            "orders": 40
-          },
-          "previous": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 121.41666666666661,
-            "averageValue": 5410.427553571429,
-            "orders": 31
+            "averageInventory": 209.8452380952381,
+            "averageValue": 8821.322194047614,
+            "orders": 52
           },
           "tuned": {
             "stockouts": 0,
             "unfilled": 0,
-            "averageInventory": 121.41666666666661,
-            "averageValue": 5410.427553571429,
-            "orders": 31
-          }
-        },
-        {
-          "store": "STR-1255",
-          "skus": 65,
-          "baseline": {
-            "stockouts": 1,
-            "unfilled": 1,
-            "averageInventory": 135.5357142857143,
-            "averageValue": 5272.366616666665,
-            "orders": 36
-          },
-          "previous": {
-            "stockouts": 1,
-            "unfilled": 1,
-            "averageInventory": 118.76190476190474,
-            "averageValue": 4546.653377380951,
-            "orders": 18
-          },
-          "tuned": {
-            "stockouts": 1,
-            "unfilled": 1,
-            "averageInventory": 118.76190476190474,
-            "averageValue": 4546.653377380951,
-            "orders": 18
+            "averageInventory": 195.85714285714295,
+            "averageValue": 8255.467172619045,
+            "orders": 43
           }
         }
       ],
@@ -179,11 +79,11 @@
           "orders": 104
         },
         "previous": {
-          "stockouts": 2,
-          "unfilled": 2,
-          "averageInventory": 239.94047619047637,
-          "averageValue": 10203.495519047621,
-          "orders": 112
+          "stockouts": 12,
+          "unfilled": 15,
+          "averageInventory": 221.6309523809523,
+          "averageValue": 9338.667322619047,
+          "orders": 88
         },
         "tuned": {
           "stockouts": 2,
@@ -198,159 +98,63 @@
       "leadDays": 7,
       "policy": {
         "window": 21,
-        "recentWeight": 75,
+        "recentWeight": 50,
         "reviewDays": 1,
-        "bufferDays": 8
+        "bufferDays": 9
       },
       "holdout": [
         {
-          "store": "STR-1305",
-          "skus": 53,
-          "baseline": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 151.72619047619048,
-            "averageValue": 7516.135357142855,
-            "orders": 41
-          },
-          "previous": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 141.86904761904765,
-            "averageValue": 6965.468259523807,
-            "orders": 45
-          },
-          "tuned": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 141.91666666666669,
-            "averageValue": 6967.6370714285695,
-            "orders": 44
-          }
-        },
-        {
-          "store": "STR-1203",
-          "skus": 63,
-          "baseline": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 175.07142857142858,
-            "averageValue": 9302.947760714284,
-            "orders": 51
-          },
-          "previous": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 161.5119047619048,
-            "averageValue": 8562.727001190475,
-            "orders": 48
-          },
-          "tuned": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 161.5952380952381,
-            "averageValue": 8566.522501190473,
-            "orders": 48
-          }
-        },
-        {
-          "store": "STR-1038",
-          "skus": 60,
+          "store": "STR-1044",
+          "skus": 89,
           "baseline": {
             "stockouts": 2,
             "unfilled": 2,
-            "averageInventory": 231.33333333333337,
-            "averageValue": 11488.4668,
-            "orders": 52
-          },
-          "previous": {
-            "stockouts": 1,
-            "unfilled": 1,
-            "averageInventory": 220.09523809523802,
-            "averageValue": 10866.904982142856,
-            "orders": 52
+            "averageInventory": 248.99999999999994,
+            "averageValue": 10882.27451071429,
+            "orders": 93
           },
           "tuned": {
             "stockouts": 1,
             "unfilled": 1,
-            "averageInventory": 220.95238095238088,
-            "averageValue": 10899.615886904761,
-            "orders": 53
+            "averageInventory": 230.1904761904762,
+            "averageValue": 10035.814365476192,
+            "orders": 96
           }
         },
         {
-          "store": "STR-1350",
-          "skus": 54,
+          "store": "STR-1109",
+          "skus": 95,
           "baseline": {
-            "stockouts": 1,
-            "unfilled": 1,
-            "averageInventory": 174.6309523809524,
-            "averageValue": 8605.157030952381,
-            "orders": 45
-          },
-          "previous": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 166.88095238095238,
-            "averageValue": 8186.1302,
-            "orders": 41
+            "stockouts": 2,
+            "unfilled": 2,
+            "averageInventory": 272.35714285714283,
+            "averageValue": 13371.492946428578,
+            "orders": 81
           },
           "tuned": {
             "stockouts": 0,
             "unfilled": 0,
-            "averageInventory": 167.33333333333331,
-            "averageValue": 8206.737239285714,
-            "orders": 41
+            "averageInventory": 251.8452380952381,
+            "averageValue": 12394.869259523817,
+            "orders": 82
           }
         },
         {
-          "store": "STR-1107",
-          "skus": 51,
+          "store": "STR-1148",
+          "skus": 72,
           "baseline": {
             "stockouts": 0,
             "unfilled": 0,
-            "averageInventory": 148.27380952380955,
-            "averageValue": 6594.315483333334,
-            "orders": 50
-          },
-          "previous": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 140.32142857142856,
-            "averageValue": 6263.383941666666,
-            "orders": 45
+            "averageInventory": 229.02380952380955,
+            "averageValue": 9653.109573809523,
+            "orders": 64
           },
           "tuned": {
             "stockouts": 0,
             "unfilled": 0,
-            "averageInventory": 140.52380952380952,
-            "averageValue": 6272.602016666666,
-            "orders": 45
-          }
-        },
-        {
-          "store": "STR-1255",
-          "skus": 65,
-          "baseline": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 153.24999999999997,
-            "averageValue": 6034.633336904761,
-            "orders": 47
-          },
-          "previous": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 138.82142857142858,
-            "averageValue": 5411.011092857143,
-            "orders": 40
-          },
-          "tuned": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 139.30952380952382,
-            "averageValue": 5433.23895,
-            "orders": 40
+            "averageInventory": 222.51190476190476,
+            "averageValue": 9489.829345238093,
+            "orders": 63
           }
         }
       ],
@@ -363,18 +167,18 @@
           "orders": 123
         },
         "previous": {
+          "stockouts": 13,
+          "unfilled": 13,
+          "averageInventory": 233.52380952380963,
+          "averageValue": 9925.253048809527,
+          "orders": 95
+        },
+        "tuned": {
           "stockouts": 3,
           "unfilled": 3,
           "averageInventory": 301.5833333333334,
           "averageValue": 13171.653228571427,
           "orders": 137
-        },
-        "tuned": {
-          "stockouts": 3,
-          "unfilled": 3,
-          "averageInventory": 305.14285714285717,
-          "averageValue": 13317.405439285716,
-          "orders": 133
         }
       }
     },
@@ -388,153 +192,57 @@
       },
       "holdout": [
         {
-          "store": "STR-1305",
-          "skus": 53,
+          "store": "STR-1044",
+          "skus": 89,
           "baseline": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 164.15476190476193,
-            "averageValue": 8141.1454273809495,
-            "orders": 44
-          },
-          "previous": {
-            "stockouts": 1,
-            "unfilled": 1,
-            "averageInventory": 145.4761904761905,
-            "averageValue": 7073.846101190475,
-            "orders": 52
+            "stockouts": 4,
+            "unfilled": 5,
+            "averageInventory": 269.14285714285705,
+            "averageValue": 11828.908875000003,
+            "orders": 97
           },
           "tuned": {
-            "stockouts": 1,
-            "unfilled": 1,
-            "averageInventory": 145.4761904761905,
-            "averageValue": 7073.846101190475,
-            "orders": 52
+            "stockouts": 4,
+            "unfilled": 4,
+            "averageInventory": 226.84523809523807,
+            "averageValue": 10002.551166666664,
+            "orders": 108
           }
         },
         {
-          "store": "STR-1203",
-          "skus": 63,
+          "store": "STR-1109",
+          "skus": 95,
           "baseline": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 188.38095238095238,
-            "averageValue": 10020.500057142855,
-            "orders": 55
-          },
-          "previous": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 158.63095238095238,
-            "averageValue": 8397.253273809523,
-            "orders": 55
+            "stockouts": 4,
+            "unfilled": 5,
+            "averageInventory": 298.142857142857,
+            "averageValue": 14607.932345238094,
+            "orders": 88
           },
           "tuned": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 158.63095238095238,
-            "averageValue": 8397.253273809523,
-            "orders": 55
-          }
-        },
-        {
-          "store": "STR-1038",
-          "skus": 60,
-          "baseline": {
-            "stockouts": 1,
-            "unfilled": 1,
-            "averageInventory": 246.53571428571428,
-            "averageValue": 12289.010735714286,
-            "orders": 58
-          },
-          "previous": {
-            "stockouts": 3,
+            "stockouts": 2,
             "unfilled": 3,
-            "averageInventory": 223.17857142857136,
-            "averageValue": 11008.407970238097,
-            "orders": 61
-          },
-          "tuned": {
-            "stockouts": 3,
-            "unfilled": 3,
-            "averageInventory": 223.17857142857136,
-            "averageValue": 11008.407970238097,
-            "orders": 61
+            "averageInventory": 252.9285714285714,
+            "averageValue": 12453.825211904765,
+            "orders": 93
           }
         },
         {
-          "store": "STR-1350",
-          "skus": 54,
+          "store": "STR-1148",
+          "skus": 72,
           "baseline": {
             "stockouts": 1,
             "unfilled": 1,
-            "averageInventory": 186.03571428571433,
-            "averageValue": 9221.598402380954,
-            "orders": 53
-          },
-          "previous": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 164.10714285714283,
-            "averageValue": 8068.150475,
-            "orders": 44
+            "averageInventory": 243.36904761904765,
+            "averageValue": 10302.321626190476,
+            "orders": 70
           },
           "tuned": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 164.10714285714283,
-            "averageValue": 8068.150475,
-            "orders": 44
-          }
-        },
-        {
-          "store": "STR-1107",
-          "skus": 51,
-          "baseline": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 158.51190476190476,
-            "averageValue": 7021.4555666666665,
-            "orders": 56
-          },
-          "previous": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 140.2857142857143,
-            "averageValue": 6340.683036904761,
-            "orders": 55
-          },
-          "tuned": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 140.2857142857143,
-            "averageValue": 6340.683036904761,
-            "orders": 55
-          }
-        },
-        {
-          "store": "STR-1255",
-          "skus": 65,
-          "baseline": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 168.5119047619048,
-            "averageValue": 6665.840361904761,
-            "orders": 53
-          },
-          "previous": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 140.05952380952388,
-            "averageValue": 5419.000732142857,
-            "orders": 46
-          },
-          "tuned": {
-            "stockouts": 0,
-            "unfilled": 0,
-            "averageInventory": 140.05952380952388,
-            "averageValue": 5419.000732142857,
-            "orders": 46
+            "stockouts": 1,
+            "unfilled": 1,
+            "averageInventory": 225.3452380952381,
+            "averageValue": 9487.803265476188,
+            "orders": 68
           }
         }
       ],
@@ -547,11 +255,11 @@
           "orders": 133
         },
         "previous": {
-          "stockouts": 6,
-          "unfilled": 6,
-          "averageInventory": 308.8214285714286,
-          "averageValue": 13448.20223690476,
-          "orders": 152
+          "stockouts": 17,
+          "unfilled": 18,
+          "averageInventory": 236.33333333333323,
+          "averageValue": 9987.561801190479,
+          "orders": 99
         },
         "tuned": {
           "stockouts": 6,
