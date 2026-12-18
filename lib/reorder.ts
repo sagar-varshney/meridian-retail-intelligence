@@ -3,11 +3,14 @@ import {parseCSV} from './import-analysis.ts';
 export const historyDays = 28;
 export type ReorderPolicy = {window: number; recentWeight: number; reviewDays: number; bufferDays: number};
 export const baselinePolicy: ReorderPolicy = {window: 7, recentWeight: 0, reviewDays: 7, bufferDays: 3};
-export const originalPolicy: ReorderPolicy = {...baselinePolicy, window: historyDays};
 export const tunedPolicies: Readonly<Record<number, ReorderPolicy>> = {
   3: {window: 14, recentWeight: 0, reviewDays: 1, bufferDays: 7},
   7: {window: 21, recentWeight: 50, reviewDays: 1, bufferDays: 9},
   14: {window: 14, recentWeight: 0, reviewDays: 1, bufferDays: 9},
+};
+export const costTunedPolicies: Readonly<Record<number, ReorderPolicy>> = {
+  ...tunedPolicies,
+  7: {...tunedPolicies[7], recentWeight: 75, bufferDays: 8},
 };
 
 export function policyForLeadTime(leadDays: number): ReorderPolicy {

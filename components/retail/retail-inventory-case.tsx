@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {ChartNoAxesCombined} from 'lucide-react';
-import {compareInventoryCosts, runRetailInventoryCase, type RetailCaseMetadata, type TuningEvidence} from '@/lib/retail-inventory-case';
+import {compareInventoryCosts, retailTuningCosts, runRetailInventoryCase, type RetailCaseMetadata, type TuningEvidence} from '@/lib/retail-inventory-case';
 import {num} from '@/lib/retail';
 
 const sourceUrl = 'https://data.mendeley.com/datasets/27x8mjm8k4/1';
@@ -10,8 +10,8 @@ const signedAmount = new Intl.NumberFormat('en-GB', {minimumFractionDigits: 2, m
 
 export default function RetailInventoryCase() {
   const [data, setData] = useState<{metadata: RetailCaseMetadata; scenarios: ReturnType<typeof runRetailInventoryCase>; evidence: TuningEvidence} | null>(null);
-  const [rate, setRate] = useState('20');
-  const [orderCost, setOrderCost] = useState('2');
+  const [rate, setRate] = useState(String(retailTuningCosts.annualRatePercent));
+  const [orderCost, setOrderCost] = useState(String(retailTuningCosts.costPerOrderLine));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -45,7 +45,7 @@ export default function RetailInventoryCase() {
     <div className="panel-heading">
       <div>
         <h2 id="retail-case-heading">Real retail backtest</h2>
-        <p>Compare the two reorder policies using published sales, starting inventory and unit costs from one store.</p>
+        <p>Compare the cost-tuned candidate, current v2 and the weekly baseline using published retail data.</p>
       </div>
       <button className="button primary" disabled={busy} onClick={load}>
         <ChartNoAxesCombined size={16}/>{busy ? 'Running…' : 'Run real retail backtest'}
@@ -66,8 +66,7 @@ export default function RetailInventoryCase() {
         </div>
         {!validRate && <p className="reorder-error negative" role="alert">Enter a rate from 0% to 100%.</p>}
         {!validOrderCost && <p className="reorder-error negative" role="alert">Enter a cost of zero or more per SKU order line.</p>}
-        <p>Inventory values use the source’s unspecified currency. At a 7-day lead time, the tuned policy holds {amount.format(standard.meridianValue)} on average versus {amount.format(standard.baselineValue)} for the baseline, and has {num(standard.meridian.stockoutDays)} versus {num(standard.baseline.stockoutDays)} stockout SKU-days.</p>
-        <p>The rates are assumptions. Total cost combines carrying and ordering costs. Positive savings mean the tuned policy costs less. The break-even rate is the cost per order line at which extra orders cancel the carrying savings.</p>
+        <p>The candidate was selected at {retailTuningCosts.annualRatePercent}% annual carrying cost and {amount.format(retailTuningCosts.costPerOrderLine)} per SKU order line. Editing the rates reprices the same policies. Values use the source’s unspecified currency.</p>
       </>}
     </div>
     {data && standard && <>
@@ -77,22 +76,29 @@ export default function RetailInventoryCase() {
             <th scope="col">Assumed lead time</th><th scope="col">Policy</th><th scope="col">Stockout SKU-days</th>
             <th scope="col">Unfilled units</th><th scope="col">SKU order lines</th><th scope="col">Average stock units</th><th scope="col">Average stock value</th>
             <th scope="col">Total cost <small>{standard.days} days</small></th>
-            <th scope="col">Net savings</th><th scope="col">Break-even <small>Per order line</small></th>
+            <th scope="col">Candidate savings <small>vs. weekly baseline</small></th><th scope="col">Break-even <small>Per order line</small></th>
           </tr></thead>
-          {data.scenarios.map(scenario => {
+          {data.scenarios.map((scenario, index) => {
+            const {previous} = data.evidence.results[index].original;
+            const tuned = {averageValue: scenario.meridianValue, orders: scenario.meridian.orders};
             const costs = validCosts ? compareInventoryCosts(
               {averageValue: scenario.baselineValue, orders: scenario.baseline.orders},
-              {averageValue: scenario.meridianValue, orders: scenario.meridian.orders},
-              scenario.days, percentage, costPerLine,
+              tuned, scenario.days, percentage, costPerLine,
             ) : null;
+            const current = validCosts ? compareInventoryCosts(previous, tuned, scenario.days, percentage, costPerLine).baseline.total : null;
             return <tbody key={scenario.leadDays}>
               <tr>
-                <th scope="rowgroup" rowSpan={2}>{scenario.leadDays} days</th>
-                <th scope="row">Meridian · tuned</th><td>{num(scenario.meridian.stockoutDays)}</td><td>{num(scenario.meridian.lostUnits)}</td><td>{num(scenario.meridian.orders)}</td>
+                <th scope="rowgroup" rowSpan={3}>{scenario.leadDays} days</th>
+                <th scope="row">Cost-tuned candidate</th><td>{num(scenario.meridian.stockoutDays)}</td><td>{num(scenario.meridian.lostUnits)}</td><td>{num(scenario.meridian.orders)}</td>
                 <td>{amount.format(scenario.meridian.averageInventory)}</td><td>{amount.format(scenario.meridianValue)}</td>
                 <td>{costs ? <>{amount.format(costs.tuned.total)}<small>{amount.format(costs.tuned.carrying)} carrying + {amount.format(costs.tuned.ordering)} ordering</small></> : '—'}</td>
-                <td rowSpan={2}>{costs ? signedAmount.format(costs.savings) : '—'}</td>
-                <td rowSpan={2}>{costs?.breakEvenOrderCost != null ? amount.format(costs.breakEvenOrderCost) : '—'}</td>
+                <td rowSpan={3}>{costs ? signedAmount.format(costs.savings) : '—'}</td>
+                <td rowSpan={3}>{costs?.breakEvenOrderCost != null ? amount.format(costs.breakEvenOrderCost) : '—'}</td>
+              </tr>
+              <tr>
+                <th scope="row">Current v2</th><td>{num(previous.stockouts)}</td><td>{num(previous.unfilled)}</td><td>{num(previous.orders)}</td>
+                <td>{amount.format(previous.averageInventory)}</td><td>{amount.format(previous.averageValue)}</td>
+                <td>{current != null ? amount.format(current) : '—'}</td>
               </tr>
               <tr>
                 <th scope="row">Baseline · weekly</th><td>{num(scenario.baseline.stockoutDays)}</td><td>{num(scenario.baseline.lostUnits)}</td><td>{num(scenario.baseline.orders)}</td>
@@ -104,35 +110,36 @@ export default function RetailInventoryCase() {
         </table>
       </div>
       <details className="backtest-breakdown retail-case-copy" open>
-        <summary>Results on three held-out stores</summary>
+        <summary>Results on {data.evidence.results[0].holdout.length} held-out stores</summary>
         <p>{data.evidence.holdoutFrom} to {data.evidence.holdoutTo} · {data.evidence.results[0].holdout.reduce((total, store) => total + store.skus, 0)} store-SKU series. Policy settings were selected using {data.evidence.selectionWindows} other store-periods.</p>
         <div className="reorder-table-wrap" role="region" aria-label="Held-out retail comparison" tabIndex={0}>
           <table className="backtest-table">
-            <thead><tr><th scope="col">Lead time</th><th scope="col">Stockout SKU-days <small>Baseline → Tuned</small></th><th scope="col">Unfilled units <small>Baseline → Tuned</small></th><th scope="col">Average stock value <small>Baseline → Tuned</small></th><th scope="col">SKU order lines <small>Baseline → Tuned</small></th><th scope="col">Total cost <small>Baseline → Tuned</small></th><th scope="col">Net savings</th><th scope="col">Break-even <small>Per order line</small></th></tr></thead>
+            <thead><tr><th scope="col">Lead time</th><th scope="col">Stockout SKU-days <small>Baseline / v2 / Candidate</small></th><th scope="col">Unfilled units <small>Baseline / v2 / Candidate</small></th><th scope="col">SKU order lines <small>Baseline / v2 / Candidate</small></th><th scope="col">Candidate savings <small>vs. weekly baseline</small></th><th scope="col">Candidate savings <small>vs. current v2</small></th></tr></thead>
             <tbody>{data.evidence.results.map(result => {
-              const total = (policy: 'baseline' | 'tuned', metric: 'stockouts' | 'unfilled' | 'averageValue' | 'orders') =>
+              const total = (policy: 'baseline' | 'previous' | 'tuned', metric: 'stockouts' | 'unfilled' | 'averageValue' | 'orders') =>
                 result.holdout.reduce((sum, store) => sum + store[policy][metric], 0);
               const baseline = {averageValue: total('baseline', 'averageValue'), orders: total('baseline', 'orders')};
+              const previous = {averageValue: total('previous', 'averageValue'), orders: total('previous', 'orders')};
               const tuned = {averageValue: total('tuned', 'averageValue'), orders: total('tuned', 'orders')};
               const costs = validCosts ? compareInventoryCosts(baseline, tuned, data.evidence.holdoutDays, percentage, costPerLine) : null;
+              const current = validCosts ? compareInventoryCosts(previous, tuned, data.evidence.holdoutDays, percentage, costPerLine) : null;
               return <tr key={result.leadDays}><th scope="row">{result.leadDays} days</th>
-                <td>{num(total('baseline', 'stockouts'))} → {num(total('tuned', 'stockouts'))}</td>
-                <td>{num(total('baseline', 'unfilled'))} → {num(total('tuned', 'unfilled'))}</td>
-                <td>{amount.format(baseline.averageValue)} → {amount.format(tuned.averageValue)}</td>
-                <td>{num(baseline.orders)} → {num(tuned.orders)}</td>
-                <td>{costs ? `${amount.format(costs.baseline.total)} → ${amount.format(costs.tuned.total)}` : '—'}</td>
+                <td>{num(total('baseline', 'stockouts'))} / {num(total('previous', 'stockouts'))} / {num(total('tuned', 'stockouts'))}</td>
+                <td>{num(total('baseline', 'unfilled'))} / {num(total('previous', 'unfilled'))} / {num(total('tuned', 'unfilled'))}</td>
+                <td>{num(baseline.orders)} / {num(previous.orders)} / {num(tuned.orders)}</td>
                 <td>{costs ? signedAmount.format(costs.savings) : '—'}</td>
-                <td>{costs?.breakEvenOrderCost != null ? amount.format(costs.breakEvenOrderCost) : '—'}</td>
+                <td>{current ? signedAmount.format(current.savings) : '—'}</td>
               </tr>;
             })}</tbody>
           </table>
         </div>
+        <p>At the tuning rates, the 7-day candidate saved against the weekly baseline in all six stores, with no added stockouts. Its pooled cost was higher than current v2, so reorder recommendations still use current v2. At 3 and 14 days, some test stores had more stockouts than the weekly baseline under both v2 policies.</p>
         <p><a className="text-button" href={folder + 'tuning-results.json'} download>Download per-store results</a></p>
       </details>
       <details className="backtest-breakdown retail-case-copy">
         <summary>Data selection and assumptions</summary>
         <p>The store was selected by sales volume in the 28 days before the replay. {num(data.metadata.scoredSkus)} of {num(data.metadata.candidateSkus)} SKUs with sales passed the stock coverage and unit-cost checks. Returns were excluded and days with no recorded sale were filled with zero.</p>
-        <p>Both policies start from the same published stock levels, with no initial open orders and single-unit packs. Meridian reviews daily using 14 days of sales with a 7-day buffer at a 3-day lead time, a 50/50 blend of 7- and 21-day averages with a 9-day buffer at 7 days, and 14 days of sales with a 9-day buffer at 14 days. The baseline reviews weekly with a 7-day average and a 3-day buffer. Each SKU uses its snapshot unit cost.</p>
+        <p>All policies start from the same published stock levels, with no initial open orders and single-unit packs. The candidate uses daily review, with 75% weight on the 7-day sales average and 25% on the 21-day average plus an 8-day buffer at a 7-day lead time. At 3 and 14 days it uses current v2. The baseline reviews weekly with a 7-day average and a 3-day buffer. Each SKU uses its snapshot unit cost.</p>
         <p>Recorded sales are a demand proxy. The source shows stock at or below zero on {num(data.metadata.observedAtOrBelowZero)} of {num(data.metadata.observedStockSkuDays)} observable replay SKU-days. Unobserved demand may have been higher. The baseline is a simulated policy.</p>
         <p>Carrying cost is average stock value × annual rate × replay days / 365. Ordering cost is charged when a positive quantity is ordered for a SKU. Several SKU lines can share a purchase order. The estimates exclude shared purchase-order costs, freight and lost margin.</p>
       </details>

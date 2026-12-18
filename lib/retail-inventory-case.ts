@@ -1,7 +1,8 @@
 import {backtestInventory} from './inventory-backtest.ts';
-import {buildReorderPlan} from './reorder.ts';
+import {buildReorderPlan, costTunedPolicies} from './reorder.ts';
 
 export const retailCaseLeadTimes = [3, 7, 14] as const;
+export const retailTuningCosts = {annualRatePercent: 20, costPerOrderLine: 5} as const;
 type CaseMetrics = {stockouts: number; unfilled: number; averageInventory: number; averageValue: number; orders: number};
 export type TuningEvidence = {
   holdoutFrom: string;
@@ -9,9 +10,11 @@ export type TuningEvidence = {
   holdoutDays: number;
   selectionWindows: number;
   candidatesPerLeadTime: number;
+  costs: typeof retailTuningCosts;
   results: {
     leadDays: number;
-    holdout: {store: string; skus: number; baseline: CaseMetrics; tuned: CaseMetrics}[];
+    holdout: {store: string; skus: number; baseline: CaseMetrics; previous: CaseMetrics; tuned: CaseMetrics}[];
+    original: {baseline: CaseMetrics; previous: CaseMetrics; tuned: CaseMetrics};
   }[];
 };
 
@@ -56,7 +59,7 @@ export function runRetailInventoryCase(sales: string, inventory: string, replay:
   const plan = buildReorderPlan(sales, inventory);
   return retailCaseLeadTimes.map(leadDays => {
     const adjustedPlan = {...plan, rows: plan.rows.map(row => row.status === 'needs-data' ? row : {...row, leadDays})};
-    const {rows, meridian, baseline, days, from, to} = backtestInventory(adjustedPlan, sales, replay);
+    const {rows, meridian, baseline, days, from, to} = backtestInventory(adjustedPlan, sales, replay, () => costTunedPolicies[leadDays]);
     if (rows.length !== metadata.scoredSkus || rows.length * days !== metadata.replaySkuDays) {
       throw new Error('The retail case files have incomplete coverage.');
     }

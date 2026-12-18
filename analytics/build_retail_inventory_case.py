@@ -87,8 +87,15 @@ def build_tuning_cases(source, target):
     used = {case["store"] for case in development + original}
     validation = cases_at(SNAPSHOT, 84, used, 3)
     used.update(case["store"] for case in validation)
-    test = cases_at(SNAPSHOT, 84, used, 3)
-    target.write_text(json.dumps({"development": development, "original": original, "validation": validation, "test": test}) + "\n", encoding="utf-8")
+    previous_holdout = cases_at(SNAPSHOT, 84, used, 3)
+    used.update(case["store"] for case in previous_holdout)
+    cost_validation = cases_at(SNAPSHOT, 84, used, 6)
+    used.update(case["store"] for case in cost_validation)
+    test = cases_at(SNAPSHOT, 84, used, 6)
+    target.write_text(json.dumps({
+        "development": development, "original": original, "validation": validation,
+        "previousHoldout": previous_holdout, "costValidation": cost_validation, "test": test,
+    }) + "\n", encoding="utf-8")
 
 
 def build(source, output):
