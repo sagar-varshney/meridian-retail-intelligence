@@ -1,6 +1,6 @@
 import {useState, type ChangeEvent, type FormEvent} from 'react';
 import {ArrowLeft, Download, FileSpreadsheet, PackagePlus} from 'lucide-react';
-import {buildReorderPlan, inventoryColumns, orderDraftColumns, reorderLimits, reorderPolicy, salesColumns, validateReorderInput, type ReorderInput, type ReorderPlan, type ReorderRow} from '@/lib/reorder';
+import {buildReorderPlan, demandWindowLabel, historyDays, inventoryColumns, orderDraftColumns, reorderLimits, salesColumns, validateReorderInput, type ReorderInput, type ReorderPlan, type ReorderRow} from '@/lib/reorder';
 import {downloadCSV, num} from '@/lib/retail';
 import {reorderAction, type ReviewableReorder} from '@/lib/reorder-action';
 import {Badge, Dialog, Logo, Pager} from './ui';
@@ -37,7 +37,7 @@ function QuantityReview({row, priorQuantity, save, close}: {
 }) {
   const [quantity, setQuantity] = useState(String(priorQuantity ?? row.suggestedUnits));
   const [error, setError] = useState('');
-  const {historyDays, reviewDays, bufferDays} = reorderPolicy;
+  const {reviewDays, bufferDays} = row.policy;
   function submit(event: FormEvent) {
     event.preventDefault();
     const units = Number(quantity);
@@ -49,9 +49,9 @@ function QuantityReview({row, priorQuantity, save, close}: {
   }
   return <Dialog title={row.product} subtitle={row.sku} onClose={close}>
     <dl className="reorder-math">
-      <div><dt>Daily sales rate</dt><dd>{num(row.unitsSold)} units ÷ {historyDays} days = {(row.unitsSold / historyDays).toFixed(2)} units/day</dd></div>
+      <div><dt>Daily sales rate</dt><dd>{demandWindowLabel(row.policy)} · {row.dailyRate.toFixed(2)} units/day</dd></div>
       <div><dt>Coverage period</dt><dd>{row.leadDays} lead + {reviewDays} review + {bufferDays} buffer = {row.coverageDays} days</dd></div>
-      <div><dt>Target stock</dt><dd>{num(row.unitsSold)} × {row.coverageDays} ÷ {historyDays}, rounded up to {num(row.targetUnits)} units</dd></div>
+      <div><dt>Target stock</dt><dd>Daily rate × {row.coverageDays} days, rounded up to {num(row.targetUnits)} units</dd></div>
       <div><dt>Inventory position</dt><dd>{num(row.onHand)} on hand + {num(row.incoming)} incoming = {num(row.inventoryPosition)} units</dd></div>
       <div><dt>Suggested order</dt><dd>{num(row.shortfall)} shortfall rounded up to packs of {num(row.packSize)} = {num(row.suggestedUnits)} units</dd></div>
     </dl>
@@ -233,8 +233,8 @@ export default function ReorderPlanner({preview = false, board}: {preview?: bool
             <summary>CSV formats and reorder policy</summary>
             <p>Sales columns <code>{files.sales.columns.join(', ')}</code></p>
             <p>Inventory columns <code>{files.inventory.columns.join(', ')}</code></p>
-            <p>Use the same SKU codes in both files and one inventory snapshot taken after the store closes. Include one total for each of the {reorderPolicy.historyDays} calendar days ending on the snapshot date, with explicit zeros on days with no sales.</p>
-            <p>The target covers supplier lead time plus a {reorderPolicy.reviewDays}-day review cycle and {reorderPolicy.bufferDays} extra days. Count incoming units expected by the end of the lead time. Meridian subtracts stock and incoming units from the target and rounds any shortfall up to a full pack.</p>
+            <p>Use the same SKU codes in both files and one inventory snapshot taken after the store closes. Include one total for each of the {historyDays} calendar days ending on the snapshot date, with explicit zeros on days with no sales.</p>
+            <p>For 3-, 7- and 14-day supplier lead times, Meridian uses a daily review with a buffer fitted to that lead time. Other lead times use the weekly 7-day-average baseline. Count incoming stock due within the lead time. Meridian subtracts on-hand and incoming stock from the target, then rounds the shortfall up to a full pack.</p>
             <p>Each file supports up to 20,000 rows and 3 MB. Use dates in YYYY-MM-DD format and sales in whole units. For a backtest, load the replay period separately after generating recommendations.</p>
           </details>
           {error && <p className="reorder-error negative" role="alert">{error}</p>}
@@ -275,7 +275,7 @@ export default function ReorderPlanner({preview = false, board}: {preview?: bool
                     <Badge tone="amber">Needs data</Badge>
                     <span className="reorder-data-reason">{row.reason === 'missing-inventory'
                       ? 'SKU is missing from the inventory CSV.'
-                      : `Missing sales for ${row.missingDates.length} of ${reorderPolicy.historyDays} days. First missing day ${row.missingDates[0]}.`}</span>
+                      : `Missing sales for ${row.missingDates.length} of ${historyDays} days. First missing day ${row.missingDates[0]}.`}</span>
                   </td> :
                   <>
                     <td className="reorder-stock-column">{num(row.inventoryPosition)} units<small>{num(row.onHand)} on hand + {num(row.incoming)} incoming</small></td>

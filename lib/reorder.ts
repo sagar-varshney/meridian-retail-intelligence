@@ -1,6 +1,25 @@
 import {parseCSV} from './import-analysis.ts';
 
-export const reorderPolicy = {historyDays: 28, reviewDays: 7, bufferDays: 3};
+export const historyDays = 28;
+export type ReorderPolicy = {window: number; recentWeight: number; reviewDays: number; bufferDays: number};
+export const baselinePolicy: ReorderPolicy = {window: 7, recentWeight: 0, reviewDays: 7, bufferDays: 3};
+export const originalPolicy: ReorderPolicy = {...baselinePolicy, window: historyDays};
+export const tunedPolicies: Readonly<Record<number, ReorderPolicy>> = {
+  3: {window: 14, recentWeight: 0, reviewDays: 1, bufferDays: 7},
+  7: {window: 21, recentWeight: 50, reviewDays: 1, bufferDays: 9},
+  14: {window: 14, recentWeight: 0, reviewDays: 1, bufferDays: 9},
+};
+
+export function policyForLeadTime(leadDays: number): ReorderPolicy {
+  // Exact lead-time scenarios were tested. Use the weekly baseline for other lead times.
+  return tunedPolicies[leadDays] ?? baselinePolicy;
+}
+
+export function demandWindowLabel(policy: ReorderPolicy) {
+  return policy.recentWeight
+    ? `${policy.recentWeight}% last 7 days + ${100 - policy.recentWeight}% last ${policy.window} days`
+    : `Last ${policy.window} days`;
+}
 export const reorderLimits = {bytes: 3_000_000, rows: 20_000};
 export const salesColumns = ['date', 'sku', 'units_sold'] as const;
 export const inventoryColumns = ['as_of', 'sku', 'product', 'on_hand', 'incoming_units', 'lead_time_days', 'pack_size'] as const;
@@ -30,6 +49,8 @@ export type ReorderRow =
     sku: string;
     status: 'reorder' | 'hold';
     unitsSold: number;
+    policy: ReorderPolicy;
+    dailyRate: number;
     inventoryPosition: number;
     coverageDays: number;
     targetUnits: number;
@@ -112,12 +133,16 @@ export function readDailySales(csv: string, label: string) {
   return daily;
 }
 
-export function replenishment(unitsSold: number, historyDays: number, leadDays: number, inventoryPosition: number, packSize: number) {
-  const coverageDays = leadDays + reorderPolicy.reviewDays + reorderPolicy.bufferDays;
-  const targetUnits = Math.ceil(unitsSold * coverageDays / historyDays);
+export function replenishment(history: readonly number[], leadDays: number, inventoryPosition: number, packSize: number, policy: ReorderPolicy) {
+  const coverageDays = leadDays + policy.reviewDays + policy.bufferDays;
+  const older = history.slice(-policy.window).reduce((total, units) => total + units, 0);
+  const recent = history.slice(-7).reduce((total, units) => total + units, 0);
+  const numerator = (100 - policy.recentWeight) * older * 7 + policy.recentWeight * recent * policy.window;
+  const denominator = 100 * policy.window * 7;
+  const targetUnits = Math.ceil(numerator * coverageDays / denominator);
   const shortfall = Math.max(0, targetUnits - inventoryPosition);
   const suggestedUnits = Math.ceil(shortfall / packSize) * packSize;
-  return {coverageDays, targetUnits, shortfall, suggestedUnits};
+  return {coverageDays, targetUnits, shortfall, suggestedUnits, dailyRate: numerator / denominator};
 }
 
 export function buildReorderPlan(salesCsv: string, inventoryCsv: string): ReorderPlan {
@@ -144,7 +169,6 @@ export function buildReorderPlan(salesCsv: string, inventoryCsv: string): Reorde
     });
   }
 
-  const {historyDays} = reorderPolicy;
   const days = Array.from({length: historyDays}, (_, index) => snapshotDay - (historyDays - 1 - index) * millisecondsPerDay);
   const salesFrom = new Date(days[0]).toISOString().slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(salesFrom)) {
@@ -170,9 +194,10 @@ export function buildReorderPlan(salesCsv: string, inventoryCsv: string): Reorde
 
     const unitsSold = [...daily.values()].reduce((total, units) => total + units, 0);
     const inventoryPosition = stock.onHand + stock.incoming;
-    const recommendation = replenishment(unitsSold, historyDays, stock.leadDays, inventoryPosition, stock.packSize);
+    const policy = policyForLeadTime(stock.leadDays);
+    const recommendation = replenishment(days.map(day => daily.get(day)!), stock.leadDays, inventoryPosition, stock.packSize, policy);
     rows.push({
-      ...stock, ...recommendation, sku, status: recommendation.suggestedUnits ? 'reorder' : 'hold', unitsSold, inventoryPosition,
+      ...stock, ...recommendation, sku, status: recommendation.suggestedUnits ? 'reorder' : 'hold', unitsSold, inventoryPosition, policy,
     });
   }
   for (const sku of sales.keys()) {

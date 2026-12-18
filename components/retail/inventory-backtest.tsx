@@ -1,7 +1,7 @@
 import {useState, type ChangeEvent} from 'react';
 import {ChartNoAxesCombined, Download} from 'lucide-react';
 import {backtestInventory, inventoryBacktestPolicy, type InventoryBacktest} from '@/lib/inventory-backtest';
-import {reorderLimits, reorderPolicy, type ReorderPlan} from '@/lib/reorder';
+import {reorderLimits, type ReorderPlan} from '@/lib/reorder';
 import {num} from '@/lib/retail';
 import {Pager} from './ui';
 
@@ -87,7 +87,7 @@ export default function InventoryBacktestPanel({plan, salesCsv, sample}: {
       <details className="reorder-format">
         <summary>Inputs and simulation assumptions</summary>
         <p>Use <code>date,sku,units_sold</code> with a daily quantity for every SKU in the replay, including explicit zeros. Start the day after the inventory snapshot and include {inventoryBacktestPolicy.minimumDays}–{inventoryBacktestPolicy.maximumDays} calendar days. SKUs need complete sales history and replay coverage to be scored.</p>
-        <p>Meridian uses the latest {reorderPolicy.historyDays} days. The baseline uses the latest {inventoryBacktestPolicy.baselineDays} days. Both see the same demand proxy from days already completed. Both review stock every {reorderPolicy.reviewDays} days and use the same {reorderPolicy.bufferDays}-day buffer, starting stock, incoming stock, supplier lead times and pack sizes.</p>
+        <p>Meridian reviews daily for 3-, 7- and 14-day lead times, with the demand window and buffer fitted to each lead time. The baseline reviews weekly using a 7-day sales average and a 3-day buffer. Meridian uses the same weekly policy for other lead times. Both policies see completed days only and share starting stock, incoming stock, supplier lead times and pack sizes.</p>
         <p>We place orders at the previous close and receive them before sales on the due date. Initial incoming stock is assumed to arrive at the end of the stated lead time. Zero- and one-day lead times arrive before the next day’s sales. Unfilled demand is lost and orders have no budget cap.</p>
         <p>Stockout days count days with unmet demand per SKU and are added across SKUs. Average inventory is the mean end-of-day stock on hand, in units. Recorded sales can understate demand during real stockouts. The sample replay is synthetic.</p>
       </details>
@@ -98,13 +98,14 @@ export default function InventoryBacktestPanel({plan, salesCsv, sample}: {
       {result.rows.length ? <>
         <div className="reorder-table-wrap" role="region" aria-label="Inventory policy comparison" tabIndex={0}>
           <table className="backtest-table">
-            <thead><tr><th scope="col">Policy</th><th scope="col">Stockout days <small>SKU-days</small></th><th scope="col">Average inventory <small>Store units per day</small></th><th scope="col">Unfilled units</th></tr></thead>
+            <thead><tr><th scope="col">Policy</th><th scope="col">Stockout days <small>SKU-days</small></th><th scope="col">Average inventory <small>Store units per day</small></th><th scope="col">Unfilled units</th><th scope="col">SKU order lines</th></tr></thead>
             <tbody>
               {(['meridian', 'baseline'] as const).map(policy => <tr key={policy}>
-                <th scope="row">{policy === 'meridian' ? 'Meridian · 28-day average' : 'Baseline · 7-day average'}</th>
+                <th scope="row">{policy === 'meridian' ? 'Meridian · tuned' : 'Baseline · weekly'}</th>
                 <td>{num(result[policy].stockoutDays)}</td>
                 <td>{unitsFormat.format(result[policy].averageInventory)}</td>
                 <td>{num(result[policy].lostUnits)}</td>
+                <td>{num(result[policy].orders)}</td>
               </tr>)}
             </tbody>
           </table>

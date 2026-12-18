@@ -2,6 +2,18 @@ import {backtestInventory} from './inventory-backtest.ts';
 import {buildReorderPlan} from './reorder.ts';
 
 export const retailCaseLeadTimes = [3, 7, 14] as const;
+type CaseMetrics = {stockouts: number; unfilled: number; averageInventory: number; averageValue: number; orders: number};
+export type TuningEvidence = {
+  holdoutFrom: string;
+  holdoutTo: string;
+  holdoutDays: number;
+  selectionWindows: number;
+  candidatesPerLeadTime: number;
+  results: {
+    leadDays: number;
+    holdout: {store: string; skus: number; baseline: CaseMetrics; tuned: CaseMetrics}[];
+  }[];
+};
 
 export type RetailCaseMetadata = {
   store: string;

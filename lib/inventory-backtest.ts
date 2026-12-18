@@ -1,12 +1,12 @@
-import {millisecondsPerDay, parseDate, readDailySales, replenishment, reorderPolicy, type ReorderPlan, type ReorderRow} from './reorder.ts';
+import {baselinePolicy, historyDays, millisecondsPerDay, parseDate, policyForLeadTime, readDailySales, replenishment, type ReorderPlan, type ReorderPolicy, type ReorderRow} from './reorder.ts';
 
-export const inventoryBacktestPolicy = {baselineDays: 7, minimumDays: 7, maximumDays: 365};
+export const inventoryBacktestPolicy = {minimumDays: 7, maximumDays: 365};
 
 type Stock = Exclude<ReorderRow, {status: 'needs-data'}>;
-type InventoryMetrics = {stockoutDays: number; averageInventory: number; lostUnits: number};
+export type InventoryMetrics = {stockoutDays: number; averageInventory: number; lostUnits: number; orders: number};
 type BacktestSku = {sku: string; product: string; meridian: InventoryMetrics; baseline: InventoryMetrics};
 
-function simulate(stock: Stock, history: number[], demand: number[], window: number) {
+export function simulateInventory(stock: Pick<Stock, 'leadDays' | 'incoming' | 'onHand' | 'packSize'>, history: number[], demand: number[], policy: ReorderPolicy): InventoryMetrics {
   // Orders are placed at the previous close. Zero- and one-day lead times arrive before the next day's sales.
   const delay = Math.max(0, stock.leadDays - 1);
   const arrivals = Array<number>(demand.length + delay).fill(0);
@@ -16,13 +16,14 @@ function simulate(stock: Stock, history: number[], demand: number[], window: num
   let stockoutDays = 0;
   let inventorySum = 0;
   let lostUnits = 0;
+  let orders = 0;
   const sales = [...history, ...demand];
 
   for (let day = 0; day < demand.length; day++) {
-    if (day % reorderPolicy.reviewDays === 0) {
+    if (day % policy.reviewDays === 0) {
       const decision = history.length + day;
-      const recentSales = sales.slice(decision - window, decision).reduce((sum, units) => sum + units, 0);
-      const {suggestedUnits} = replenishment(recentSales, window, stock.leadDays, onHand + pending, stock.packSize);
+      const {suggestedUnits} = replenishment(sales.slice(decision - policy.window, decision), stock.leadDays, onHand + pending, stock.packSize, policy);
+      if (suggestedUnits > 0) orders++;
       arrivals[day + delay] += suggestedUnits;
       pending += suggestedUnits;
     }
@@ -35,10 +36,10 @@ function simulate(stock: Stock, history: number[], demand: number[], window: num
     inventorySum += onHand;
   }
 
-  return {stockoutDays, averageInventory: inventorySum / demand.length, lostUnits};
+  return {stockoutDays, averageInventory: inventorySum / demand.length, lostUnits, orders};
 }
 
-export function backtestInventory(plan: ReorderPlan, historyCsv: string, demandCsv: string) {
+export function backtestInventory(plan: ReorderPlan, historyCsv: string, demandCsv: string, selectPolicy = policyForLeadTime) {
   const history = readDailySales(historyCsv, 'Daily sales');
   const demand = readDailySales(demandCsv, 'Replay demand');
   const snapshotDay = parseDate(plan.asOf, 'Inventory snapshot');
@@ -55,7 +56,7 @@ export function backtestInventory(plan: ReorderPlan, historyCsv: string, demandC
 
   if (first !== start) throw new Error('Start the replay on the day after the inventory snapshot.');
   const days = (end - start) / millisecondsPerDay + 1;
-  const {baselineDays, minimumDays, maximumDays} = inventoryBacktestPolicy;
+  const {minimumDays, maximumDays} = inventoryBacktestPolicy;
   if (days < minimumDays || days > maximumDays) {
     throw new Error(`Include between ${minimumDays} and ${maximumDays} replay days.`);
   }
@@ -76,7 +77,6 @@ export function backtestInventory(plan: ReorderPlan, historyCsv: string, demandC
     }
 
     const salesByDay = history.get(row.sku);
-    const {historyDays} = reorderPolicy;
     const training = Array.from({length: historyDays}, (_, day) =>
       salesByDay?.get(start - (historyDays - day) * millisecondsPerDay));
     if (!training.every(units => units !== undefined) || !replay.every(units => units !== undefined)) {
@@ -86,8 +86,8 @@ export function backtestInventory(plan: ReorderPlan, historyCsv: string, demandC
     rows.push({
       sku: row.sku,
       product: row.product,
-      meridian: simulate(row, training, replay, historyDays),
-      baseline: simulate(row, training, replay, baselineDays),
+      meridian: simulateInventory(row, training, replay, selectPolicy(row.leadDays)),
+      baseline: simulateInventory(row, training, replay, baselinePolicy),
     });
   }
   const knownSkus = new Set(plan.rows.map(row => row.sku));
@@ -100,7 +100,8 @@ export function backtestInventory(plan: ReorderPlan, historyCsv: string, demandC
       stockoutDays: sum.stockoutDays + row[policy].stockoutDays,
       averageInventory: sum.averageInventory + row[policy].averageInventory,
       lostUnits: sum.lostUnits + row[policy].lostUnits,
-    }), {stockoutDays: 0, averageInventory: 0, lostUnits: 0});
+      orders: sum.orders + row[policy].orders,
+    }), {stockoutDays: 0, averageInventory: 0, lostUnits: 0, orders: 0});
   }
 
   return {

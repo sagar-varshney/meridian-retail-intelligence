@@ -40,6 +40,57 @@ def write_csv(folder, name, columns, rows):
         writer.writerows(rows)
 
 
+def build_tuning_cases(source, target):
+    sales = defaultdict(Counter)
+    stock = defaultdict(list)
+    for row in file_rows(source, "sales"):
+        if row["Is Return"] == "0":
+            key = row["Store"], row["Product No"]
+            sales[key][date.fromisoformat(row["Transaction Date"])] += int(Decimal(row["Qty Sold"]))
+    for row in file_rows(source, "inventory"):
+        key = row["Store"], row["Product No"]
+        stock[key].append((
+            date.fromisoformat(row["Start Date"]), date.fromisoformat(row["End Date"]),
+            int(row["Qty on hand"]), float(row["Stock Unit Cost Price"]),
+        ))
+
+    def cases_at(snapshot, length, excluded, count):
+        history = days(snapshot - timedelta(days=27), snapshot)
+        replay = days(snapshot + timedelta(days=1), snapshot + timedelta(days=length))
+        volume = Counter()
+        for (store, _), series in sales.items():
+            volume[store] += sum(series[day] for day in history)
+        ranked = sorted((store for store in volume if store not in excluded), key=lambda store: (-volume[store], store))
+        cases = []
+        for store in ranked[:count]:
+            rows = []
+            for (store_id, sku), series in sales.items():
+                if store_id != store:
+                    continue
+                observed = [series[day] for day in history]
+                if not any(observed):
+                    continue
+                intervals = stock[store, sku]
+                snapshots = [[row for row in intervals if row[0] <= day <= row[1]] for day in history]
+                if any(len(day) != 1 for day in snapshots):
+                    continue
+                _, _, on_hand, unit_cost = snapshots[-1][0]
+                if on_hand >= 0 and unit_cost > 0:
+                    rows.append([sku, on_hand, unit_cost, observed, [series[day] for day in replay]])
+            cases.append({"store": store, "snapshot": snapshot.isoformat(), "rows": sorted(rows)})
+        return cases
+
+    development = []
+    for snapshot in [date(2025, 8, 22), date(2025, 10, 3), date(2025, 11, 14)]:
+        development.extend(cases_at(snapshot, 42, set(), 3))
+    original = cases_at(SNAPSHOT, 84, set(), 1)
+    used = {case["store"] for case in development + original}
+    validation = cases_at(SNAPSHOT, 84, used, 3)
+    used.update(case["store"] for case in validation)
+    test = cases_at(SNAPSHOT, 84, used, 3)
+    target.write_text(json.dumps({"development": development, "original": original, "validation": validation, "test": test}) + "\n", encoding="utf-8")
+
+
 def build(source, output):
     history_dates = days(FIRST_HISTORY, SNAPSHOT)
     replay_dates = days(SNAPSHOT + timedelta(days=1), LAST_REPLAY)
@@ -122,5 +173,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="Folder containing the two original publisher CSVs")
     parser.add_argument("--output", type=Path, default=OUTPUT)
+    parser.add_argument("--tuning-output", type=Path, help="Write tuning and held-out cases to a local JSON file")
     arguments = parser.parse_args()
     build(arguments.source, arguments.output)
+    if arguments.tuning_output:
+        build_tuning_cases(arguments.source, arguments.tuning_output)

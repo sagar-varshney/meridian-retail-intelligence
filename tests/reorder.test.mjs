@@ -10,7 +10,7 @@ const sales = readFileSync(new URL('../public/data/reorder/meridian-sample-sales
 const inventory = readFileSync(new URL('../public/data/reorder/meridian-sample-inventory.csv', import.meta.url), 'utf8');
 const replay = readFileSync(new URL('../public/data/reorder/meridian-sample-replay.csv', import.meta.url), 'utf8');
 
-test('the published retail extract preserves the inventory and service trade-off', () => {
+test('the tuned policy lowers inventory value without worse service on the original retail case', () => {
   const readCaseFile = name => readFileSync(new URL(`../public/data/reorder/retail-case/${name}`, import.meta.url), 'utf8');
   const source = JSON.parse(readCaseFile('metadata.json'));
   const scenarios = runRetailInventoryCase(readCaseFile('sales.csv'), readCaseFile('inventory.csv'), readCaseFile('replay.csv'), source);
@@ -18,13 +18,27 @@ test('the published retail extract preserves the inventory and service trade-off
   assert.deepEqual(scenarios.map(scenario => scenario.leadDays), [3, 7, 14]);
   const scenario = scenarios[1];
   assert.equal(scenario.days, 84);
-  assert.equal(scenario.meridian.stockoutDays, 13);
+  assert.equal(scenario.meridian.stockoutDays, 3);
   assert.equal(scenario.baseline.stockoutDays, 6);
-  assert.equal(scenario.meridian.lostUnits, 13);
+  assert.equal(scenario.meridian.lostUnits, 3);
   assert.equal(scenario.baseline.lostUnits, 7);
   const reduction = scenario.baselineValue - scenario.meridianValue;
-  assert.equal(reduction.toFixed(2), '4502.93');
-  assert.equal((reduction * .2 * scenario.days / 365).toFixed(2), '207.26');
+  assert.equal(reduction.toFixed(2), '1256.53');
+  assert.equal((reduction * .2 * scenario.days / 365).toFixed(2), '57.84');
+  assert.ok(scenarios.every(run => run.meridian.stockoutDays <= run.baseline.stockoutDays &&
+    run.meridian.lostUnits <= run.baseline.lostUnits && run.meridianValue < run.baselineValue));
+});
+
+test('all three held-out stores meet the service and inventory conditions at each tested lead time', () => {
+  const evidence = JSON.parse(readFileSync(new URL('../public/data/reorder/retail-case/tuning-results.json', import.meta.url), 'utf8'));
+  for (const {holdout} of evidence.results) {
+    assert.equal(holdout.length, 3);
+    for (const {baseline, tuned} of holdout) {
+      assert.ok(tuned.averageValue < baseline.averageValue);
+      assert.ok(tuned.stockouts <= baseline.stockouts);
+      assert.ok(tuned.unfilled <= baseline.unfilled);
+    }
+  }
 });
 
 test('the sample replays the same 42 days for both policies and reports comparable totals', () => {
@@ -36,7 +50,7 @@ test('the sample replays the same 42 days for both policies and reports comparab
   assert.equal(result.baseline.stockoutDays, 4);
   assert.equal(result.meridian.lostUnits, 17);
   assert.equal(result.baseline.lostUnits, 17);
-  assert.equal(result.meridian.averageInventory.toFixed(2), '65.93');
+  assert.equal(result.meridian.averageInventory.toFixed(2), '78.69');
   assert.equal(result.baseline.averageInventory.toFixed(2), '78.31');
 });
 
@@ -47,7 +61,7 @@ test('orders cannot see future demand or arrive before their lead time', () => {
   const demand = 'date,sku,units_sold\n2026-10-29,TEST,3\n2026-10-30,TEST,1\n2026-10-31,TEST,1\n' +
     '2026-11-01,TEST,0\n2026-11-02,TEST,0\n2026-11-03,TEST,0\n2026-11-04,TEST,0';
   const result = backtestInventory(buildReorderPlan(history, stock), history, demand);
-  assert.deepEqual(result.meridian, {stockoutDays: 1, averageInventory: 1 / 7, lostUnits: 3});
+  assert.deepEqual(result.meridian, {stockoutDays: 1, averageInventory: 1 / 7, lostUnits: 3, orders: 0});
   assert.deepEqual(result.baseline, result.meridian);
 });
 

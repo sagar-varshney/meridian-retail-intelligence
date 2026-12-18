@@ -19,23 +19,32 @@ Run `pnpm install --frozen-lockfile` and `pnpm dev`, then open [the local reorde
 
 The sales CSV takes `date,sku,units_sold`, with one total per SKU per calendar day. Include explicit zero-sale rows and at least the 28 days ending on the snapshot date. The inventory CSV takes `as_of,sku,product,on_hand,incoming_units,lead_time_days,pack_size`, with one row per SKU and one common end-of-day snapshot date. Include incoming stock due within that SKU’s lead time. Match SKU codes exactly across files. Each file supports up to 20,000 rows and 3 MB.
 
-The recommendation uses the average daily units sold over those 28 days. It rounds the expected demand through lead time, a seven-day review cycle and a three-day buffer up to a whole unit. It subtracts on-hand and incoming units and rounds the positive shortfall up to a full pack. Incomplete histories are flagged because a missing row differs from an observed zero. Sales during stockouts can understate demand. The planner creates a draft for review and export, and the sample demonstrates the calculation.
+The planner uses a daily review for supplier lead times of exactly 3, 7 or 14 days. The demand estimates and buffers are 14 days of sales plus a 7-day buffer for a 3-day lead time, a 50/50 blend of the last 7 and 21 days plus a 9-day buffer for a 7-day lead time, and 14 days of sales plus a 9-day buffer for a 14-day lead time. Other lead times use the weekly baseline with the last 7 days of sales and a 3-day buffer. The planner subtracts on-hand and incoming units from the target and rounds the shortfall up to a full pack. Incomplete histories are flagged before generating a recommendation.
 
 ### Inventory backtest
 
 Load the sample inputs and choose **Compare reorder policies → Run sample backtest**, or supply your own replay demand CSV in the daily sales format. The replay starts the day after the snapshot. It requires 7–365 days with explicit zero-demand rows and complete coverage for each scored SKU. The synthetic sample includes 42 replay days. [Download sample replay](public/data/reorder/meridian-sample-replay.csv)
 
-Meridian uses a rolling 28-day average and the baseline uses the last seven days. Both calculate each order at the previous close from completed days. Starting stock, initial incoming stock, supplier lead times, pack sizes, review cadence, and buffer are identical. Initial incoming stock is assumed to arrive at the end of its lead time. Unfilled demand is treated as lost sales, with no budget cap.
+Both policies calculate orders from completed days at the previous close. Starting stock, incoming stock, supplier lead times and pack sizes are identical. Initial incoming stock arrives at the end of its lead time. Unfilled demand is lost, with no budget cap.
 
-The totals show stockout days summed across SKUs, average end-of-day inventory across all included SKUs, and unfilled units. The sample ties at four stockout SKU-days and 17 unfilled units. Meridian averages 65.93 units on hand and the baseline averages 78.31. One SKU is excluded for a missing historical day. The results describe this simulated replay. Recorded sales may understate real demand, and real performance requires validation with a retailer.
+The results show stockout days summed across SKUs, average end-of-day stock, unfilled units and positive SKU order lines. The synthetic sample ties at four stockout SKU-days and 17 unfilled units. Meridian averages 78.69 units versus 78.31 for the baseline. One SKU has a missing historical day.
 
 ### Real retail case
 
 Choose **Run real retail backtest** on the Reorder planner. This compares the two policies for 109 SKUs at store STR-1006 over 84 days (31 January–24 April 2026), using Jimmy Smith’s published sales, starting stock and unit costs. The replay uses gross units sold as a demand proxy and fills days without a recorded sale with zero. The highest-volume store was selected using only the preceding 28 days, with eligible SKUs required to have a positive sale in that window, unambiguous daily stock coverage over the window, and a positive unit cost at the snapshot. For interval-based records, the date endpoints are treated as inclusive and the snapshot value is treated as end-of-day stock.
 
-With a seven-day lead time, Meridian holds 233.52 units on average versus 326.85 for the baseline. Its average on-hand stock value is 4,502.93 lower, a 31.2% reduction in the source’s unspecified currency. The 84-day carrying-cost reduction is 207.26 at a hypothetical 20% annual rate. Stockout SKU-days rise from 6 to 13 and unfilled units rise from 7 to 13. The page shows 3-, 7- and 14-day lead-time scenarios with a configurable carrying rate. The estimates describe simulated inventory costs, with lost margins and ordering costs outside the calculation.
+With a seven-day lead time, the tuned policy holds 301.58 units on average versus 326.85 for the baseline. Average inventory value drops by 1,256.53 (8.7%) in the source's unspecified currency. At an assumed annual carrying rate of 20%, that is 57.84 less carrying cost over the replay. Stockout SKU-days fall from six to three and unfilled units from seven to three. The tuned policy places 137 positive SKU order lines versus 123 for the baseline. Ordering costs and lost margins fall outside the carrying-cost estimate.
 
-Reproduce the extract with `python3 analytics/build_retail_inventory_case.py /path/to/unzipped/retail/files` after downloading [the publisher archive](https://data.mendeley.com/datasets/27x8mjm8k4/1). The script checks both original CSV hashes. The v2 app runs the same inventory simulator on the versioned extract. [Attribution and licence](DATA_LICENSES.md)
+The selection screened 140 daily-review settings per lead time using nine earlier store-periods, the original case and three additional validation stores. It minimized stock value across those periods subject to no increase in either stockout SKU-days or unfilled units in any selection case. Three stores kept entirely out of selection supplied the 84-day final test (256 store-SKU series). Each store met both service conditions and lowered average inventory value at all three lead times. At seven days, pooled value fell by 5.9%, stockout days fell from four to one, and unfilled units fell from four to one. See the [per-store evidence](public/data/reorder/retail-case/tuning-results.json) for all scenarios. Recorded sales can understate demand, and lead times, open orders and packs are assumed.
+
+After downloading [the publisher archive](https://data.mendeley.com/datasets/27x8mjm8k4/1), reproduce the extract and the tuning evidence:
+
+```sh
+python3 analytics/build_retail_inventory_case.py /path/to/unzipped/retail/files --tuning-output /tmp/meridian-tuning.json
+node analytics/evaluate_reorder_tuning.mjs /tmp/meridian-tuning.json public/data/reorder/retail-case/tuning-results.json
+```
+
+The extractor checks both published CSV hashes. The evaluator uses the same inventory simulator as the planner. [Attribution and licence](DATA_LICENSES.md)
 
 ### Render preview
 

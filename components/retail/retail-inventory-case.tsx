@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {ChartNoAxesCombined} from 'lucide-react';
-import {runRetailInventoryCase, type RetailCaseMetadata} from '@/lib/retail-inventory-case';
+import {runRetailInventoryCase, type RetailCaseMetadata, type TuningEvidence} from '@/lib/retail-inventory-case';
 import {num} from '@/lib/retail';
 
 const sourceUrl = 'https://data.mendeley.com/datasets/27x8mjm8k4/1';
@@ -8,7 +8,7 @@ const folder = '/data/reorder/retail-case/';
 const amount = new Intl.NumberFormat('en-GB', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
 export default function RetailInventoryCase() {
-  const [data, setData] = useState<{metadata: RetailCaseMetadata; scenarios: ReturnType<typeof runRetailInventoryCase>} | null>(null);
+  const [data, setData] = useState<{metadata: RetailCaseMetadata; scenarios: ReturnType<typeof runRetailInventoryCase>; evidence: TuningEvidence} | null>(null);
   const [rate, setRate] = useState('20');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -17,14 +17,14 @@ export default function RetailInventoryCase() {
     setBusy(true);
     setError('');
     try {
-      const [sales, inventory, replay, metadataText] = await Promise.all(['sales.csv', 'inventory.csv', 'replay.csv', 'metadata.json'].map(async name => {
+      const [sales, inventory, replay, metadataText, evidenceText] = await Promise.all(['sales.csv', 'inventory.csv', 'replay.csv', 'metadata.json', 'tuning-results.json'].map(async name => {
         const response = await fetch(folder + name);
         if (!response.ok) throw new Error('Could not load the retail files. Try again.');
         return response.text();
       }));
       const metadata: RetailCaseMetadata = JSON.parse(metadataText);
       const scenarios = runRetailInventoryCase(sales, inventory, replay, metadata);
-      setData({metadata, scenarios});
+      setData({metadata, scenarios, evidence: JSON.parse(evidenceText)});
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -55,8 +55,8 @@ export default function RetailInventoryCase() {
           <input type="number" value={rate} min={0} max={100} step="any" onChange={event => setRate(event.target.value)} aria-invalid={!validRate}/>
         </label>
         {!validRate && <p className="reorder-error negative" role="alert">Enter a rate from 0% to 100%.</p>}
-        <p>Inventory values use the source’s unspecified currency. With a 7-day lead time, Meridian averages <strong>{amount.format(standard.baselineValue - standard.meridianValue)} less in stock value</strong> and records <strong>{num(standard.meridian.stockoutDays - standard.baseline.stockoutDays)} additional stockout SKU-days</strong>.</p>
-        <p>Estimated carrying-cost reduction equals the difference in average inventory value × annual rate × {standard.days}/365. The calculation excludes lost margin, ordering costs and other effects on profit.</p>
+        <p>Inventory values use the source’s unspecified currency. At a 7-day lead time, the tuned policy holds {amount.format(standard.meridianValue)} on average versus {amount.format(standard.baselineValue)} for the baseline, and has {num(standard.meridian.stockoutDays)} versus {num(standard.baseline.stockoutDays)} stockout SKU-days.</p>
+        <p>Carrying-cost reduction equals the difference in average stock value × annual rate × {standard.days}/365. The estimate excludes order costs and lost margin. SKU order lines count replenishment decisions with a positive quantity for one SKU. Several lines can share a purchase order.</p>
       </>}
     </div>
     {data && standard && <>
@@ -64,27 +64,47 @@ export default function RetailInventoryCase() {
         <table className="backtest-table retail-case-table">
           <thead><tr>
             <th scope="col">Assumed lead time</th><th scope="col">Policy</th><th scope="col">Stockout SKU-days</th>
-            <th scope="col">Unfilled units</th><th scope="col">Average stock units</th><th scope="col">Average stock value</th>
+            <th scope="col">Unfilled units</th><th scope="col">SKU order lines</th><th scope="col">Average stock units</th><th scope="col">Average stock value</th>
             <th scope="col">Carrying-cost reduction ({standard.days} days)</th>
           </tr></thead>
           {data.scenarios.map(scenario => <tbody key={scenario.leadDays}>
             <tr>
               <th scope="rowgroup" rowSpan={2}>{scenario.leadDays} days</th>
-              <th scope="row">Meridian · 28-day average</th><td>{num(scenario.meridian.stockoutDays)}</td><td>{num(scenario.meridian.lostUnits)}</td>
+              <th scope="row">Meridian · tuned</th><td>{num(scenario.meridian.stockoutDays)}</td><td>{num(scenario.meridian.lostUnits)}</td><td>{num(scenario.meridian.orders)}</td>
               <td>{amount.format(scenario.meridian.averageInventory)}</td><td>{amount.format(scenario.meridianValue)}</td>
               <td rowSpan={2}>{validRate ? amount.format((scenario.baselineValue - scenario.meridianValue) * percentage / 100 * scenario.days / 365) : '—'}</td>
             </tr>
             <tr>
-              <th scope="row">Baseline · 7-day average</th><td>{num(scenario.baseline.stockoutDays)}</td><td>{num(scenario.baseline.lostUnits)}</td>
+              <th scope="row">Baseline · weekly</th><td>{num(scenario.baseline.stockoutDays)}</td><td>{num(scenario.baseline.lostUnits)}</td><td>{num(scenario.baseline.orders)}</td>
               <td>{amount.format(scenario.baseline.averageInventory)}</td><td>{amount.format(scenario.baselineValue)}</td>
             </tr>
           </tbody>)}
         </table>
       </div>
+      <details className="backtest-breakdown retail-case-copy" open>
+        <summary>Results on three held-out stores</summary>
+        <p>{data.evidence.holdoutFrom} to {data.evidence.holdoutTo} · {data.evidence.results[0].holdout.reduce((total, store) => total + store.skus, 0)} store-SKU series. Policy settings were selected using {data.evidence.selectionWindows} other store-periods.</p>
+        <div className="reorder-table-wrap" role="region" aria-label="Held-out retail comparison" tabIndex={0}>
+          <table className="backtest-table">
+            <thead><tr><th scope="col">Lead time</th><th scope="col">Stockout SKU-days <small>Baseline → Tuned</small></th><th scope="col">Unfilled units <small>Baseline → Tuned</small></th><th scope="col">Average stock value <small>Baseline → Tuned</small></th><th scope="col">SKU order lines <small>Baseline → Tuned</small></th></tr></thead>
+            <tbody>{data.evidence.results.map(result => {
+              const total = (policy: 'baseline' | 'tuned', metric: 'stockouts' | 'unfilled' | 'averageValue' | 'orders') =>
+                result.holdout.reduce((sum, store) => sum + store[policy][metric], 0);
+              return <tr key={result.leadDays}><th scope="row">{result.leadDays} days</th>
+                <td>{num(total('baseline', 'stockouts'))} → {num(total('tuned', 'stockouts'))}</td>
+                <td>{num(total('baseline', 'unfilled'))} → {num(total('tuned', 'unfilled'))}</td>
+                <td>{amount.format(total('baseline', 'averageValue'))} → {amount.format(total('tuned', 'averageValue'))}</td>
+                <td>{num(total('baseline', 'orders'))} → {num(total('tuned', 'orders'))}</td>
+              </tr>;
+            })}</tbody>
+          </table>
+        </div>
+        <p><a className="text-button" href={folder + 'tuning-results.json'} download>Download per-store results</a></p>
+      </details>
       <details className="backtest-breakdown retail-case-copy">
         <summary>Data selection and assumptions</summary>
         <p>The store was selected by sales volume in the 28 days before the replay. {num(data.metadata.scoredSkus)} of {num(data.metadata.candidateSkus)} SKUs with sales passed the stock coverage and unit-cost checks. Returns were excluded and days with no recorded sale were filled with zero.</p>
-        <p>Both policies start from the same published stock levels. The replay assumes no initial open orders, single-unit packs, and the same weekly review and three-day buffer. Each SKU is valued at its published snapshot unit cost throughout.</p>
+        <p>Both policies start from the same published stock levels, with no initial open orders and single-unit packs. Meridian reviews daily using 14 days of sales with a 7-day buffer at a 3-day lead time, a 50/50 blend of 7- and 21-day averages with a 9-day buffer at 7 days, and 14 days of sales with a 9-day buffer at 14 days. The baseline reviews weekly with a 7-day average and a 3-day buffer. Each SKU uses its snapshot unit cost.</p>
         <p>Recorded sales are a demand proxy. The source shows stock at or below zero on {num(data.metadata.observedAtOrBelowZero)} of {num(data.metadata.observedStockSkuDays)} observable replay SKU-days. Unobserved demand may have been higher. The baseline is a simulated policy and the estimated holding-cost reductions apply to this sample.</p>
       </details>
     </>}
