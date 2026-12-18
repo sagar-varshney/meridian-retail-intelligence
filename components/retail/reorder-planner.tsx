@@ -5,6 +5,7 @@ import {downloadCSV, num} from '@/lib/retail';
 import {reorderAction, type ReviewableReorder} from '@/lib/reorder-action';
 import {Badge, Dialog, Logo, Pager} from './ui';
 import InventoryBacktestPanel from './inventory-backtest';
+import RetailInventoryCase from './retail-inventory-case';
 import ThemeControl from './theme-control';
 import './reorder-planner.css';
 
@@ -303,6 +304,7 @@ export default function ReorderPlanner({preview = false, board}: {preview?: bool
       {plan && uploads.sales && <InventoryBacktestPanel key={planVersion}
         plan={plan} salesCsv={uploads.sales.content}
         sample={plan.asOf===sampleSnapshot && uploads.sales.name===files.sales.sample && uploads.inventory?.name===files.inventory.sample}/>}
+      <RetailInventoryCase/>
     </div>
     {selected && <QuantityReview row={selected} priorQuantity={reviews.get(selected.sku)} close={() => setSelected(null)}
       save={({sku, quantity}) => {

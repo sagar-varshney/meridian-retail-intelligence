@@ -93,6 +93,26 @@
   margin-bottom: .625rem;
 }
 
+.retail-case-copy p + p,
+.retail-case-copy label + p {
+  margin-top: .625rem;
+}
+
+.retail-case-rate {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  margin-block: .75rem;
+}
+
+.retail-case-rate input {
+  width: 5.5rem;
+}
+
+.retail-case-table {
+  min-width: 55rem;
+}
+
 @media (max-width: 660px) {
   .backtest-period,
   .backtest-breakdown {

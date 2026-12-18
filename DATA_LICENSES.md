@@ -30,3 +30,12 @@ Source: https://archive.ics.uci.edu/dataset/396/sales+transactions+dataset+weekl
 Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
 
 The original 811-row CSV is retained in public/data/evidence. The derived benchmark uses raw purchased quantities W0–W51, not normalized columns. It selects a global forecasting method on W32–W43 and evaluates all methods on W44–W51. It introduces no artificial transaction prices, customers or calendar dates. Results are exploratory retrospective evaluation, not proof of commercial profit.
+
+## Mendeley Retail Transactions and Stocks Data
+
+Smith, Jimmy (2026). *Retail Transactions and Stocks Data*, version 1. Mendeley Data. https://doi.org/10.17632/27x8mjm8k4.1.
+
+Source: https://data.mendeley.com/datasets/27x8mjm8k4/1
+Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+
+Files in `public/data/reorder/retail-case` are an adapted, single-store extract. Positive non-return sales are aggregated by day and SKU, days without recorded sales are filled with zero, and the inventory intervals are matched to a common snapshot. The extract retains the publisher's anonymized SKU identifiers and snapshot unit costs. Initial open orders, lead times and pack sizes are scenario assumptions. See the case-study methodology in the README and verify both published source hashes using `analytics/build_retail_inventory_case.py`.

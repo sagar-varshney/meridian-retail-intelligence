@@ -4,10 +4,28 @@ import test from 'node:test';
 import {buildReorderPlan, orderDraftColumns, validateReorderInput} from '../lib/reorder.ts';
 import {reorderAction, reorderDatasetId} from '../lib/reorder-action.ts';
 import {backtestInventory} from '../lib/inventory-backtest.ts';
+import {runRetailInventoryCase} from '../lib/retail-inventory-case.ts';
 
 const sales = readFileSync(new URL('../public/data/reorder/meridian-sample-sales.csv', import.meta.url), 'utf8');
 const inventory = readFileSync(new URL('../public/data/reorder/meridian-sample-inventory.csv', import.meta.url), 'utf8');
 const replay = readFileSync(new URL('../public/data/reorder/meridian-sample-replay.csv', import.meta.url), 'utf8');
+
+test('the published retail extract preserves the inventory and service trade-off', () => {
+  const readCaseFile = name => readFileSync(new URL(`../public/data/reorder/retail-case/${name}`, import.meta.url), 'utf8');
+  const source = JSON.parse(readCaseFile('metadata.json'));
+  const scenarios = runRetailInventoryCase(readCaseFile('sales.csv'), readCaseFile('inventory.csv'), readCaseFile('replay.csv'), source);
+  assert.equal(source.scoredSkus, 109);
+  assert.deepEqual(scenarios.map(scenario => scenario.leadDays), [3, 7, 14]);
+  const scenario = scenarios[1];
+  assert.equal(scenario.days, 84);
+  assert.equal(scenario.meridian.stockoutDays, 13);
+  assert.equal(scenario.baseline.stockoutDays, 6);
+  assert.equal(scenario.meridian.lostUnits, 13);
+  assert.equal(scenario.baseline.lostUnits, 7);
+  const reduction = scenario.baselineValue - scenario.meridianValue;
+  assert.equal(reduction.toFixed(2), '4502.93');
+  assert.equal((reduction * .2 * scenario.days / 365).toFixed(2), '207.26');
+});
 
 test('the sample replays the same 42 days for both policies and reports comparable totals', () => {
   const result = backtestInventory(buildReorderPlan(sales, inventory), sales, replay);

@@ -29,6 +29,14 @@ Meridian uses a rolling 28-day average and the baseline uses the last seven days
 
 The totals show stockout days summed across SKUs, average end-of-day inventory across all included SKUs, and unfilled units. The sample ties at four stockout SKU-days and 17 unfilled units. Meridian averages 65.93 units on hand and the baseline averages 78.31. One SKU is excluded for a missing historical day. The results describe this simulated replay. Recorded sales may understate real demand, and real performance requires validation with a retailer.
 
+### Real retail case
+
+Choose **Run real retail backtest** on the Reorder planner. This compares the two policies for 109 SKUs at store STR-1006 over 84 days (31 January–24 April 2026), using Jimmy Smith’s published sales, starting stock and unit costs. The replay uses gross units sold as a demand proxy and fills days without a recorded sale with zero. The highest-volume store was selected using only the preceding 28 days, with eligible SKUs required to have a positive sale in that window, unambiguous daily stock coverage over the window, and a positive unit cost at the snapshot. For interval-based records, the date endpoints are treated as inclusive and the snapshot value is treated as end-of-day stock.
+
+With a seven-day lead time, Meridian holds 233.52 units on average versus 326.85 for the baseline. Its average on-hand stock value is 4,502.93 lower, a 31.2% reduction in the source’s unspecified currency. The 84-day carrying-cost reduction is 207.26 at a hypothetical 20% annual rate. Stockout SKU-days rise from 6 to 13 and unfilled units rise from 7 to 13. The page shows 3-, 7- and 14-day lead-time scenarios with a configurable carrying rate. The estimates describe simulated inventory costs, with lost margins and ordering costs outside the calculation.
+
+Reproduce the extract with `python3 analytics/build_retail_inventory_case.py /path/to/unzipped/retail/files` after downloading [the publisher archive](https://data.mendeley.com/datasets/27x8mjm8k4/1). The script checks both original CSV hashes. The v2 app runs the same inventory simulator on the versioned extract. [Attribution and licence](DATA_LICENSES.md)
+
 ### Render preview
 
 The [v2 workspace preview](https://meridian-v2-workspace.onrender.com/) includes the analytics workspace and Action Board. Sign in with your Meridian account, open **Reorder planner** from the sidebar, review a quantity, then use **Save to Action Board**. Open the board and select **Reorder planner** as the action source to see the task and its calculation. Workspace members can assign, update, and comment on that task using the usual board controls.
