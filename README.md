@@ -1,6 +1,6 @@
 # Meridian Retail Intelligence — Render + Supabase
 
-The submitted minor project is tagged `v1.0.0` at commit `9a22829`. This branch develops the individual v2 portfolio project on top of that version.
+Meridian brings the original retail analytics workspace and the reorder planner together on the main site. The submitted minor project is tagged `v1.0.0` at commit `9a22829`.
 
 **Live website:** [Open Meridian Retail Intelligence](https://meridian-retail-intelligence.onrender.com)
 
@@ -8,7 +8,7 @@ Create an account or sign in with your email and password. The free Render servi
 
 An independent React/TypeScript application with a Node/Express API. Render hosts the application; Supabase provides email/password authentication, Postgres and private upload storage. There is no ChatGPT, Sites, Cloudflare Worker, D1 or R2 runtime dependency.
 
-## V2 reorder planner
+## Reorder planner
 
 Run `pnpm install --frozen-lockfile` and `pnpm dev`, then open [the local reorder planner](http://127.0.0.1:5180/reorder). This route runs in the browser and opens without signing in or configuring Supabase.
 
@@ -48,13 +48,15 @@ node analytics/evaluate_reorder_tuning.mjs /tmp/meridian-tuning.json public/data
 
 The extractor checks both published CSV hashes. The evaluator uses the same inventory simulator as the planner. [Attribution and licence](DATA_LICENSES.md)
 
-### Render preview
+### Save a reorder to the Action Board
 
-The [v2 workspace preview](https://meridian-v2-workspace.onrender.com/) includes the analytics workspace and Action Board. Sign in with your Meridian account, open **Reorder planner** from the sidebar, review a quantity, then use **Save to Action Board**. Open the board and select **Reorder planner** as the action source to see the task and its calculation. Workspace members can assign, update, and comment on that task using the usual board controls.
+Sign in to the [Meridian workspace](https://meridian-retail-intelligence.onrender.com/?view=reorder), review a quantity, then use **Save to Action Board**. Open the board and select **Reorder planner** as the action source to see the task and its calculation. Workspace members can assign, update, and comment on that task using the usual board controls.
 
-The [public planner](https://meridian-v2-preview.onrender.com/reorder) also supports CSV upload, review and export without an account. Open **Workspace** from there to save tasks after signing in.
+The [public planner](https://meridian-retail-intelligence.onrender.com/reorder) supports CSV upload, review and export without an account. Use **Workspace** to sign in and save tasks. Existing preview members can open their earlier datasets, saved views and Action Board items by selecting the workspace marked **(preview)** in **Workspace settings**.
 
-The [Render Blueprint](render.yaml) on `v2/reorder-recommendations` defines the static planner and a separate web service for the full workspace. Configure the web service with the existing Supabase URL and publishable key. Apply [the v2 SQL migration](supabase/v2-schema.sql) once to create the `meridian_v2_*` tables and private `meridian-v2-uploads` bucket. The preview shares Supabase Auth with the submitted app. Its own workspace records start empty. Add the workspace preview origin to the Supabase Auth redirect allowlist.
+### Deployment
+
+The production Render web service builds from `main` with `pnpm run build` and starts with `node dist-server/index.js`. It uses the existing Supabase URL and publishable key. Apply [the unified workspace migration](supabase/unified-workspace.sql) before deploying on an existing Meridian project. A new database needs [the original schema](supabase/schema.sql) and [the preview schema](supabase/v2-schema.sql) first. The unified app uses each workspace’s existing tables and private storage bucket, with access enforced by its membership policies.
 
 ## Features and data
 

@@ -7,7 +7,9 @@ import {reorderDatasetId} from '../lib/reorder-action';
 const app=express();app.set('trust proxy',1);app.disable('x-powered-by');
 const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY;
 if(!url||!key)throw new Error('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY. No service-role key is required.');
-const prefix='meridian_v2_',bucket='meridian-v2-uploads';
+const primaryWorkspace={prefix:'meridian_',bucket:'meridian-uploads'};
+const previewWorkspace={prefix:'meridian_v2_',bucket:'meridian-v2-uploads'};
+type Membership={workspace_id:string;role:'manager'|'analyst'};
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const str=(v:unknown,n=2000)=>typeof v==='string'?v.trim().slice(0,n):'';
 const action=(r:any)=>({id:r.id,workspaceId:r.workspace_id,datasetId:r.dataset_id,title:r.title,description:r.description,evidence:r.evidence,owner:r.owner,priority:r.priority,status:r.status,dueDate:r.due_date,outcome:r.outcome,createdAt:r.created_at,updatedAt:r.updated_at});
@@ -26,17 +28,30 @@ app.use('/api',async(req,res)=>{
    const expected=process.env.APP_ORIGIN||process.env.RENDER_EXTERNAL_URL||`${req.protocol}://${req.get('host')}`;
    if(req.get('origin')!==new URL(expected).origin){res.status(403).json({error:'Request origin is not allowed.'});return}
   }
-  check(await db.rpc(prefix+'bootstrap'));
-  const memberships=check(await db.from(prefix+'members').select('*').eq('user_id',user.id));
-  const wid=str(req.get('x-workspace-id'),100)||memberships?.[0]?.workspace_id;
-  const member=memberships?.find((m:any)=>m.workspace_id===wid);if(!member){res.status(403).json({error:'You are not a member of this workspace.'});return}
+  if(req.path==='/bootstrap'&&req.method==='GET')check(await db.rpc('meridian_unified_bootstrap'));
+  const dataSources=await Promise.all([primaryWorkspace,previewWorkspace].map(async source=>{
+   const members:Membership[]=check(await db.from(source.prefix+'members').select('workspace_id,role').eq('user_id',user.id).order('workspace_id'));
+   return {...source,members};
+  }));
+  const memberships=dataSources.flatMap(({prefix,bucket,members})=>members.map(member=>({...member,prefix,bucket})));
+  const wid=str(req.get('x-workspace-id'),100)||memberships[0]?.workspace_id;
+  const member=memberships.find(m=>m.workspace_id===wid);if(!member){res.status(403).json({error:'You are not a member of this workspace.'});return}
+  const {prefix,bucket}=member;
   const manager=member.role==='manager',parts=req.path.slice(1).split('/'),p=parts.join('/'),method=req.method,v=req.body||{};
   const fail=(message:string,status=400)=>res.status(status).json({error:message});
   const datasetAllowed=async(id:string)=>id==='uci-retail-ii'||id===reorderDatasetId||Boolean(check(await db.from(prefix+'datasets').select('id').eq('id',id).eq('workspace_id',wid).maybeSingle()));
   if(p==='bootstrap'&&method==='GET'){
-   const [workspaces,team,datasets]=await Promise.all([db.from(prefix+'workspaces').select('*').order('created_at',{ascending:true}),db.from(prefix+'members').select('*').eq('workspace_id',wid),db.from(prefix+'datasets').select('*').eq('workspace_id',wid).eq('status','ready').order('created_at',{ascending:false})]);
+   const [workspaceGroups,team,datasets]=await Promise.all([
+    Promise.all(dataSources.map(async source=>{
+     if(!source.members.length)return [];
+     const workspaces:{id:string;name:string}[]=check(await db.from(source.prefix+'workspaces').select('id,name').in('id',source.members.map(m=>m.workspace_id)).order('created_at',{ascending:true}));
+     return workspaces.map(({id,name})=>({id,name:source.prefix===previewWorkspace.prefix?name+' (preview)':name,role:source.members.find(m=>m.workspace_id===id)?.role}));
+    })),
+    db.from(prefix+'members').select('*').eq('workspace_id',wid),
+    db.from(prefix+'datasets').select('*').eq('workspace_id',wid).eq('status','ready').order('created_at',{ascending:false}),
+   ]);
    res.json({user:{id:user.id,name,email:user.email},workspaceId:wid,role:member.role,
-    workspaces:check(workspaces).map((w:any)=>({id:w.id,name:w.name,role:memberships?.find((m:any)=>m.workspace_id===w.id)?.role})),
+    workspaces:workspaceGroups.flat(),
     members:check(team).map((m:any)=>({id:m.id,userId:m.user_id,name:m.name,email:m.email,role:m.role})),
     datasets:[{id:'uci-retail-ii',name:'Online Retail II',rows:1067371,status:'ready',builtin:true},...check(datasets).map((d:any)=>({...d,createdAt:d.created_at}))]});return;
   }
