@@ -26,6 +26,32 @@ export type RetailCaseMetadata = {
   unitCosts: Record<string, number>;
 };
 
+type InventoryCostInputs = {averageValue: number; orders: number};
+
+export function compareInventoryCosts(
+  baseline: InventoryCostInputs,
+  tuned: InventoryCostInputs,
+  days: number,
+  annualRatePercent: number,
+  costPerOrderLine: number,
+) {
+  const carryFactor = annualRatePercent / 100 * days / 365;
+  const costs = ({averageValue, orders}: InventoryCostInputs) => {
+    const carrying = averageValue * carryFactor;
+    const ordering = orders * costPerOrderLine;
+    return {carrying, ordering, total: carrying + ordering};
+  };
+  const carryingSavings = (baseline.averageValue - tuned.averageValue) * carryFactor;
+  const additionalOrders = tuned.orders - baseline.orders;
+
+  return {
+    baseline: costs(baseline),
+    tuned: costs(tuned),
+    savings: carryingSavings - additionalOrders * costPerOrderLine,
+    breakEvenOrderCost: additionalOrders > 0 && carryingSavings >= 0 ? carryingSavings / additionalOrders : null,
+  };
+}
+
 export function runRetailInventoryCase(sales: string, inventory: string, replay: string, metadata: RetailCaseMetadata) {
   const plan = buildReorderPlan(sales, inventory);
   return retailCaseLeadTimes.map(leadDays => {

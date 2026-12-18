@@ -93,24 +93,29 @@
   margin-bottom: .625rem;
 }
 
-.retail-case-copy p + p,
-.retail-case-copy label + p {
+.retail-case-copy p + p {
   margin-top: .625rem;
 }
 
-.retail-case-rate {
+.retail-case-cost-inputs {
   display: flex;
-  align-items: center;
-  gap: .625rem;
+  flex-wrap: wrap;
+  gap: .625rem 1.5rem;
   margin-block: .75rem;
 }
 
-.retail-case-rate input {
+.retail-case-cost-inputs label {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+}
+
+.retail-case-cost-inputs input {
   width: 5.5rem;
 }
 
 .retail-case-table {
-  min-width: 55rem;
+  min-width: 61rem;
 }
 
 @media (max-width: 660px) {

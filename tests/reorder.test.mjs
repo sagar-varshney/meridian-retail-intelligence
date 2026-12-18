@@ -4,7 +4,7 @@ import test from 'node:test';
 import {buildReorderPlan, orderDraftColumns, validateReorderInput} from '../lib/reorder.ts';
 import {reorderAction, reorderDatasetId} from '../lib/reorder-action.ts';
 import {backtestInventory} from '../lib/inventory-backtest.ts';
-import {runRetailInventoryCase} from '../lib/retail-inventory-case.ts';
+import {compareInventoryCosts, runRetailInventoryCase} from '../lib/retail-inventory-case.ts';
 
 const sales = readFileSync(new URL('../public/data/reorder/meridian-sample-sales.csv', import.meta.url), 'utf8');
 const inventory = readFileSync(new URL('../public/data/reorder/meridian-sample-inventory.csv', import.meta.url), 'utf8');
@@ -24,7 +24,20 @@ test('the tuned policy lowers inventory value without worse service on the origi
   assert.equal(scenario.baseline.lostUnits, 7);
   const reduction = scenario.baselineValue - scenario.meridianValue;
   assert.equal(reduction.toFixed(2), '1256.53');
-  assert.equal((reduction * .2 * scenario.days / 365).toFixed(2), '57.84');
+  const estimate = (run, orderCost) => compareInventoryCosts(
+    {averageValue: run.baselineValue, orders: run.baseline.orders},
+    {averageValue: run.meridianValue, orders: run.meridian.orders},
+    run.days, 20, orderCost,
+  );
+  assert.equal(estimate(scenario, 0).savings.toFixed(2), '57.84');
+  const costs = estimate(scenario, 2);
+  assert.equal(costs.baseline.total.toFixed(2), '910.09');
+  assert.equal(costs.tuned.total.toFixed(2), '880.26');
+  assert.equal(costs.savings.toFixed(2), '29.84');
+  assert.equal(costs.breakEvenOrderCost.toFixed(2), '4.13');
+  assert.ok(Math.abs(estimate(scenario, costs.breakEvenOrderCost).savings) < 1e-9);
+  assert.equal(estimate(scenario, 5).savings.toFixed(2), '-12.16');
+  assert.ok(scenarios.every(run => estimate(run, 2).savings > 0));
   assert.ok(scenarios.every(run => run.meridian.stockoutDays <= run.baseline.stockoutDays &&
     run.meridian.lostUnits <= run.baseline.lostUnits && run.meridianValue < run.baselineValue));
 });
@@ -37,8 +50,17 @@ test('all three held-out stores meet the service and inventory conditions at eac
       assert.ok(tuned.averageValue < baseline.averageValue);
       assert.ok(tuned.stockouts <= baseline.stockouts);
       assert.ok(tuned.unfilled <= baseline.unfilled);
+      assert.ok(compareInventoryCosts(baseline, tuned, evidence.holdoutDays, 20, 2).savings > 0);
     }
   }
+});
+
+test('the cost comparison credits fewer SKU order lines and handles equal order counts', () => {
+  const baseline = {averageValue: 100, orders: 10};
+  const tuned = {averageValue: 80, orders: 7};
+  assert.equal(compareInventoryCosts(baseline, tuned, 365, 20, 2).savings, 10);
+  assert.equal(compareInventoryCosts(baseline, tuned, 365, 20, 2).breakEvenOrderCost, null);
+  assert.equal(compareInventoryCosts(baseline, {...tuned, orders: 10}, 365, 20, 2).savings, 4);
 });
 
 test('the sample replays the same 42 days for both policies and reports comparable totals', () => {
