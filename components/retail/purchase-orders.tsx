@@ -1,8 +1,10 @@
 import {useEffect, useState, type FormEvent} from 'react';
-import {ArrowRight, ChevronDown, PackagePlus, RefreshCw} from 'lucide-react';
+import {ArrowRight, CheckCircle2, ChevronDown, PackageCheck, PackagePlus, RefreshCw} from 'lucide-react';
 import {deliveryDate, purchaseOrderStatus, receivedUnits, sortPurchaseOrders, storeDate, type PurchaseDraft, type PurchaseLine, type PurchaseOrder, type PurchaseReceipt} from '@/lib/purchase-orders';
 import {num} from '@/lib/retail';
 import {Badge, Dialog} from './ui';
+
+const orderFilters = [{value: 'all', label: 'All orders'}, {value: 'due', label: 'Awaiting delivery'}, {value: 'sample', label: 'Sample orders'}] as const;
 
 export type PurchaseOrderApi = {
   list: () => Promise<PurchaseOrder[]>;
@@ -38,7 +40,7 @@ export function PurchaseOrderDraft({lines, snapshotDate, sample, close, create}:
     }
   }
 
-  return <Dialog title="Draft purchase order" subtitle={sample ? 'Sample order' : `Inventory snapshot ${snapshotDate}`} onClose={() => {if (!busy) close();}}>
+  return <Dialog title="Draft purchase order" subtitle={sample ? 'Sample order' : `Inventory snapshot ${snapshotDate}`} onClose={() => {if (!busy) close();}} className="inventory-dialog">
     <form className="form" onSubmit={submit}>
       <fieldset className="purchase-fields" disabled={busy}>
         <label>Supplier<input value={supplier} required maxLength={120} onChange={e => setSupplier(e.target.value)}/></label>
@@ -62,9 +64,9 @@ function OrderUpdate({order, line, close, api, changed}: {
   line?: PurchaseLine | 'choose';
   close: () => void;
   api: PurchaseOrderApi;
-  changed: (order: PurchaseOrder) => void;
+  changed: (order: PurchaseOrder, receipt?: {sku: string; units: number}) => void;
 }) {
-  const [id] = useState(() => crypto.randomUUID());
+  const [receiptId] = useState(() => crypto.randomUUID());
   const placement = order.placedOn ?? order.snapshotDate;
   const today = storeDate();
   const [date, setDate] = useState(order.sample ? (line && order.expectedOn > placement ? order.expectedOn : placement) : today);
@@ -76,18 +78,21 @@ function OrderUpdate({order, line, close, api, changed}: {
   const receivable = order.lines.filter(item => item.quantity > receivedUnits(order, item.sku));
   const [sku, setSku] = useState(typeof line === 'object' ? line.sku : receivable[0]?.sku ?? '');
   const selected = receivable.find(item => item.sku === sku);
-  const remaining = selected ? selected.quantity - receivedUnits(order, sku) : 0;
+  const received = selected ? receivedUnits(order, sku) : 0;
+  const remaining = selected ? selected.quantity - received : 0;
+  const parsedQuantity = Number(quantity);
+  const validQuantity = Number.isInteger(parsedQuantity) && parsedQuantity > 0 && parsedQuantity <= remaining;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError('');
     try {
-      if (line && !selected) throw new Error('Choose a product that still has units due.');
+      if (line && (!selected || !validQuantity)) throw new Error(`Enter 1 to ${num(remaining)} units for this product.`);
       const saved = line
-        ? await api.receive(order.id, {id, sku, units: Number(quantity), receivedOn: date})
+        ? await api.receive(order.id, {id: receiptId, sku, units: parsedQuantity, receivedOn: date})
         : await api.place(order.id, date);
-      changed(saved);
+      changed(saved, line ? {sku, units: parsedQuantity} : undefined);
       close();
     } catch (cause) {
       setError((cause as Error).message);
@@ -96,18 +101,32 @@ function OrderUpdate({order, line, close, api, changed}: {
     }
   }
 
-  return <Dialog title={line ? 'Record receipt' : 'Mark as ordered'} subtitle={order.supplier} onClose={() => {if (!busy) close();}}>
-    <form className="form" onSubmit={submit}>
+  return <Dialog title={line ? 'Record receipt' : 'Mark as ordered'} subtitle={order.sample ? `${order.supplier} · Sample order` : order.supplier}
+    onClose={() => {if (!busy) close();}} className={line ? 'inventory-dialog receipt-dialog' : 'inventory-dialog'}>
+    <form className="form" onSubmit={submit} aria-busy={busy}>
       <fieldset className="purchase-fields" disabled={busy}>
-        {line && <label>Product<select value={sku} onChange={e => {setSku(e.target.value);setQuantity('');}}>
-          {receivable.map(item => <option key={item.sku} value={item.sku}>{item.product} · {item.sku}</option>)}
-        </select></label>}
+        {line && <>
+          <label>Product<select value={sku} onChange={event => {setSku(event.target.value);setQuantity('');setError('');}}>
+            {receivable.map(item => <option key={item.sku} value={item.sku}>{item.product} · {item.sku}</option>)}
+          </select></label>
+          <dl className="inventory-metrics receipt-metrics">
+            <div><dt>Ordered</dt><dd>{num(selected?.quantity ?? 0)}</dd></div>
+            <div><dt>Received</dt><dd>{num(received)}</dd></div>
+            <div><dt>Still due</dt><dd>{num(remaining)}</dd></div>
+          </dl>
+          <div className="receipt-quantity">
+            <label>Units received<input type="number" inputMode="numeric" required min={1} max={remaining} step={1}
+              aria-describedby="receipt-quantity-help" value={quantity} onChange={event => {setQuantity(event.target.value);setError('');}}/></label>
+            <button type="button" className="button" disabled={!remaining} onClick={() => {setQuantity(String(remaining));setError('');}}>Receive all</button>
+          </div>
+          <p id="receipt-quantity-help" className="receipt-preview" aria-live="polite">{validQuantity
+            ? (remaining === parsedQuantity ? 'This completes the delivery for this product.' : `${num(remaining - parsedQuantity)} units will still be due for this product.`)
+            : `Enter the quantity that arrived, up to ${num(remaining)} units.`}</p>
+        </>}
         <label>{line ? 'Receipt date' : 'Order date'}<input type="date" min={line ? placement : order.snapshotDate}
-          max={latestDate}
-          required value={date} onChange={e => setDate(e.target.value)}/></label>
-        {line && <label>Units received<input type="number" required min={1} max={remaining} step={1} value={quantity} onChange={e => setQuantity(e.target.value)}/></label>}
+          max={latestDate} required value={date} onChange={event => setDate(event.target.value)}/></label>
       </fieldset>
-      <p>{line ? `${num(remaining)} units still due. Enter the quantity that arrived.` : 'Confirm after you place the order with the supplier.'}</p>
+      {!line && <p>Confirm after you place the order with the supplier.</p>}
       {error && <p className="negative" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button" disabled={busy} onClick={close}>Cancel</button>
@@ -130,10 +149,20 @@ export function PurchaseOrders({api, orders, reload, error, loading, changed, re
   clearTarget: () => void;
 }) {
   const [update, setUpdate] = useState<{orderId: string; line?: PurchaseLine | 'choose'} | null>(null);
-  const [filter, setFilter] = useState<'all' | 'due' | 'sample'>('all');
+  const [filter, setFilter] = useState<(typeof orderFilters)[number]['value']>('all');
+  const [receiptNotice, setReceiptNotice] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<string | null>();
   const sorted = sortPurchaseOrders(orders, storeDate());
   const visible = sorted.filter(({order, unitsDue}) => filter === 'all' || (filter === 'sample' ? order.sample : !order.sample && unitsDue > 0));
+  function updateOrder(order: PurchaseOrder, receipt?: {sku: string; units: number}) {
+    changed(order);
+    if (!receipt) return;
+    const product = order.lines.find(line => line.sku === receipt.sku);
+    if (!product) return;
+    const remaining = product.quantity - receivedUnits(order, product.sku);
+    setReceiptNotice(`Recorded ${num(receipt.units)} units of ${product.product}. ${remaining ? `${num(remaining)} still due.` : 'All units received for this product.'}`);
+  }
+
   const pendingOrder = orders.find(order => order.id === update?.orderId);
   const targetOrder = orders.find(order => order.id === target?.id);
 
@@ -149,18 +178,19 @@ export function PurchaseOrders({api, orders, reload, error, loading, changed, re
     clearTarget();
   }, [target, targetOrder, loading, api.manager, clearTarget]);
 
-  return <section className="panel reorder-panel" aria-labelledby="purchase-orders">
+  return <section className="panel reorder-panel orders-panel" aria-labelledby="purchase-orders">
     <div className="panel-heading">
-      <div><h2 id="purchase-orders">Orders by supplier</h2><p>See what’s due and record what arrived.</p></div>
-      <button className="button" disabled={loading} onClick={reload}><RefreshCw size={15}/>{loading ? 'Refreshing…' : 'Refresh orders'}</button>
+      <div><h2 id="purchase-orders">Orders by supplier</h2><p>Check deliveries and record what arrived.</p></div>
+      <button className="button" disabled={loading} onClick={reload}><RefreshCw size={16}/>{loading ? 'Refreshing…' : 'Refresh orders'}</button>
     </div>
     <div className="purchase-list">
       <div className="purchase-toolbar">
-        <label>Show <select value={filter} onChange={e => setFilter(e.target.value as typeof filter)}>
-          <option value="all">All orders</option><option value="due">Awaiting delivery</option><option value="sample">Sample orders</option>
-        </select></label>
+        <div className="inventory-filters" role="group" aria-label="Filter purchase orders">
+          {orderFilters.map(({value, label}) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}
+        </div>
         <span>{num(visible.length)} {visible.length === 1 ? 'order' : 'orders'}</span>
       </div>
+      {receiptNotice && <div className="receipt-success" role="status"><CheckCircle2 size={18} aria-hidden="true"/>{receiptNotice}</div>}
       {error && <p className="negative" role="alert">{error}</p>}
       {loading && orders.length === 0 && <p role="status">Loading purchase orders…</p>}
       {!loading && !error && visible.length === 0 && <div className="purchase-empty">
@@ -172,40 +202,65 @@ export function PurchaseOrders({api, orders, reload, error, loading, changed, re
       {visible.map(({order, unitsDue, attention}) => {
         const status = purchaseOrderStatus(order);
         const expanded = order.id === (selectedOrder === undefined ? visible[0]?.order.id : selectedOrder);
+        const canReceive = api.manager && Boolean(order.placedOn) && unitsDue > 0;
+        const number = order.id.slice(0, 8);
+        function openReceipt(line: PurchaseLine | 'choose') {
+          setSelectedOrder(order.id);
+          setReceiptNotice('');
+          setUpdate({orderId: order.id, line});
+        }
         return <article className="purchase-order" key={order.id}>
-          <button className="purchase-order-toggle" aria-expanded={expanded} aria-controls={`purchase-order-${order.id}`}
-            onClick={() => setSelectedOrder(expanded ? null : order.id)}>
-            <ChevronDown size={17} aria-hidden="true"/><strong>{order.supplier}</strong><span>#{order.id.slice(0, 8)} · Due {deliveryDate(order.expectedOn)}</span>
-            {order.sample && <Badge tone="neutral">Sample</Badge>}<Badge tone={status === 'Received' ? 'green' : 'blue'}>{status}</Badge>
-            {attention === 'overdue' && <Badge tone="rose">Overdue</Badge>}{unitsDue > 0 && <span>{num(unitsDue)} still due</span>}
-          </button>
-          <div id={`purchase-order-${order.id}`} hidden={!expanded}>
-          <div className="purchase-actions">
-            {order.placedOn && <span>Ordered {deliveryDate(order.placedOn)}</span>}
-            {api.manager && !order.placedOn && <button className="button small-button" disabled={loading} onClick={() => setUpdate({orderId: order.id})}>Mark as ordered</button>}
-            {api.manager && order.placedOn && unitsDue > 0 && <button className="button primary small-button" disabled={loading}
-              onClick={() => setUpdate({orderId: order.id, line: 'choose'})}>Record receipt</button>}
-            {order.sample && order.placedOn && <button className="button small-button" disabled={loading} onClick={() => replanSample(order)}>Replan with this sample order</button>}
+          <div className="purchase-order-heading">
+            <button className="purchase-order-toggle" aria-expanded={expanded} aria-controls={`purchase-order-${order.id}`}
+              onClick={() => setSelectedOrder(expanded ? null : order.id)}>
+              <ChevronDown size={18} aria-hidden="true"/>
+              <span><strong>{order.supplier}</strong><small>#{number} · Due {deliveryDate(order.expectedOn)}</small></span>
+            </button>
+            <div className="purchase-status">
+              <div className="purchase-badges">
+                {order.sample && <Badge>Sample</Badge>}
+                <Badge tone={status === 'Received' ? 'green' : status === 'Draft' ? 'neutral' : 'blue'}>{status}</Badge>
+                {attention === 'overdue' && <Badge tone="rose">Overdue</Badge>}
+              </div>
+              {unitsDue > 0 && <strong>{num(unitsDue)} still due</strong>}
+            </div>
+            {api.manager && !order.placedOn && <button className="button" disabled={loading}
+              onClick={() => {setSelectedOrder(order.id);setReceiptNotice('');setUpdate({orderId: order.id});}}>Mark as ordered</button>}
+            {canReceive && <button className="button primary" disabled={loading}
+              aria-label={`Record receipt for ${order.supplier}, order ${number}`} onClick={() => openReceipt('choose')}><PackageCheck size={17}/>Record receipt</button>}
           </div>
-          <div className="reorder-table-wrap" role="region" aria-label={`Order ${order.id.slice(0,8)} lines`} tabIndex={0}>
-            <table className="reorder-table">
-              <thead><tr><th scope="col">Product</th><th scope="col">Ordered</th><th scope="col">Received</th><th scope="col">Still due</th><th scope="col">Receipts</th></tr></thead>
-              <tbody>{order.lines.map(line => {
+          <div id={`purchase-order-${order.id}`} className="purchase-order-detail" hidden={!expanded}>
+            {order.placedOn && <div className="purchase-actions">
+              <span>Ordered {deliveryDate(order.placedOn)}</span>
+              {order.sample && <button className="text-button" disabled={loading} onClick={() => replanSample(order)}>
+                Replan with this sample order <ArrowRight size={15}/>
+              </button>}
+            </div>}
+            <ul className="purchase-lines" aria-label={`Order ${number} lines`}>
+              {order.lines.map(line => {
                 const delivered = receivedUnits(order, line.sku);
                 const remaining = line.quantity - delivered;
-                return <tr key={line.sku}><th scope="row">{line.product}<small>{line.sku}</small></th>
-                  <td>{num(line.quantity)}</td><td>{num(delivered)}</td><td>{order.placedOn ? num(remaining) : '—'}</td>
-                  <td>{order.receipts.filter(receipt => receipt.sku === line.sku).sort((a, b) => a.receivedOn.localeCompare(b.receivedOn)).map(receipt =>
-                    <small key={receipt.id}>{receipt.receivedOn} · {num(receipt.units)} units</small>)}
-                    {api.manager && order.placedOn && remaining > 0 && <button className="text-button" disabled={loading} onClick={() => setUpdate({orderId: order.id, line})} aria-label={`Record receipt for ${line.sku}`}>Add receipt</button>}
-                  </td></tr>;
-              })}</tbody>
-            </table>
-          </div>
+                const receipts = order.receipts.filter(receipt => receipt.sku === line.sku).sort((a, b) => a.receivedOn.localeCompare(b.receivedOn));
+                return <li className="purchase-line" key={line.sku}>
+                  <div className="purchase-product"><h3>{line.product}</h3><small>{line.sku}</small></div>
+                  <dl className="inventory-metrics">
+                    <div><dt>Ordered</dt><dd>{num(line.quantity)}</dd></div>
+                    <div><dt>Received</dt><dd>{num(delivered)}</dd></div>
+                    <div><dt>Still due</dt><dd>{order.placedOn ? num(remaining) : '—'}</dd></div>
+                  </dl>
+                  {canReceive && remaining > 0 && <button className="text-button" disabled={loading}
+                    onClick={() => openReceipt(line)} aria-label={`Record receipt for ${line.sku}`}>Add receipt</button>}
+                  {receipts.length > 0 && <details className="purchase-receipts">
+                    <summary>{num(receipts.length)} {receipts.length === 1 ? 'receipt' : 'receipts'}</summary>
+                    <ul>{receipts.map(receipt => <li key={receipt.id}>{deliveryDate(receipt.receivedOn)} · {num(receipt.units)} units</li>)}</ul>
+                  </details>}
+                </li>;
+              })}
+            </ul>
           </div>
         </article>;
       })}
     </div>
-    {update && pendingOrder && <OrderUpdate key={pendingOrder.id} order={pendingOrder} line={update.line} api={api} changed={changed} close={() => setUpdate(null)}/>}
+    {update && pendingOrder && <OrderUpdate key={pendingOrder.id} order={pendingOrder} line={update.line} api={api} changed={updateOrder} close={() => setUpdate(null)}/>}
   </section>;
 }

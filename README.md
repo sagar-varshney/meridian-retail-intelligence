@@ -20,8 +20,9 @@ Run `pnpm install --frozen-lockfile` and `pnpm dev`, then open [the local reorde
 
 1. Click **Try sample data**, or download the two synthetic CSVs and upload them separately to test the full import flow. [Sample sales CSV](public/data/reorder/meridian-sample-sales.csv) · [Sample inventory CSV](public/data/reorder/meridian-sample-inventory.csv)
 2. Click **Generate recommendations** after a manual upload. The sample suggests 42 units of Stovetop Kettle and 24 units of Coffee Filter Pack, holds two SKUs, and flags one SKU with a missing sales day.
-3. Open **Review** on either recommendation. Check its lead time, target and pack size, then approve the suggested quantity, enter a different multiple of the pack size, or enter zero to skip.
-4. Click **Export order draft** to download the approved items and compare the suggested and reviewed quantities. Export before leaving the page to keep a copy of your review.
+3. Filter recommendations with **To reorder**, **Hold**, or **Needs data**. Each product shows its suggested quantity or status, the reason, and the stock and target figures when available.
+4. Open **Review** and expand **View calculation** for the lead time, demand estimate and pack rounding. Approve the suggested quantity, enter a different multiple of the pack size, or enter zero to skip.
+5. In **Order draft**, click **Export order draft** to download the approved items and compare the suggested and reviewed quantities. Export before leaving the page to keep a copy of your review.
 
 The sales CSV takes `date,sku,units_sold`, with one total per SKU per calendar day. Include explicit zero-sale rows and at least the 28 days ending on the snapshot date. The inventory CSV takes `as_of,sku,product,on_hand,incoming_units,lead_time_days,pack_size`, with one row per SKU and one common end-of-day snapshot date. Include incoming stock due within that SKU’s lead time. Match SKU codes exactly across files. Each file supports up to 20,000 rows and 3 MB.
 
@@ -62,9 +63,13 @@ The [public planner](https://meridian-retail-intelligence.onrender.com/reorder) 
 
 ### Track purchase orders and receipts
 
-Each workspace represents one store. Managers can turn approved quantities into an order for one supplier, with an expected delivery date. Mark the draft **Ordered** after placing it. Open **Purchase Orders** from the sidebar, or use **Record receipt** under **Needs attention** on Overview to go straight to the form. Record receipts against individual SKUs, including partial deliveries. Meridian keeps a receipt history and derives outstanding quantities from it.
+Each workspace represents one store. Managers can turn approved quantities into an order for one supplier, with an expected delivery date. Use **Mark as ordered** after placing the draft with the supplier.
 
-To try the whole flow, sign in as a manager and open **Reorder planner**. Choose **Try sample data**, review **KETTLE-01**, and approve 42 units. Choose **Create purchase order** and keep the sample supplier and delivery date. Mark it as ordered. On **Overview**, choose **Record a sample receipt**, enter 18 units, then choose **Replan with this sample order**. The starting 12 on hand and 8 incoming become 30 on hand and 32 incoming. The 24 units still due from the purchase order make up the difference in incoming stock. Record the remaining 24 to complete the order. Each sample replan uses the frozen CSVs and the selected sample order.
+Open **Purchase Orders** from the sidebar or **Orders** in the phone navigation. Use **Awaiting delivery** to find open deliveries or **Sample orders** to practise. Open a supplier order to see its product lines, quantities received, quantities still due and receipt history. Use **Record receipt** on the order, **Add receipt** on a product, or the shortcut under **Needs attention** on Overview.
+
+For a partial delivery, choose the product and enter the units that arrived. The form previews how many will still be due. Use **Receive all** to fill the remaining quantity for that product, check the date, and choose **Save receipt**. On phones, the save button stays at the bottom of the receipt form.
+
+To try the whole flow, sign in as a manager and open **Reorder planner**. Choose **Try sample data**, review **KETTLE-01**, and approve 42 units. Choose **Create purchase order**, keep the sample supplier and delivery date, and mark it as ordered. On **Overview**, choose **Record a sample receipt**, enter and save 18 units, then choose **Replan with this sample order**. The starting 12 on hand and 8 incoming become 30 on hand and 32 incoming. The 24 units still due from the purchase order make up the difference in incoming stock. Return to **Purchase Orders** and record the remaining 24 with **Receive all** to complete the order. Each sample replan uses the frozen CSVs and the selected sample order.
 
 For real data, upload a new end-of-day snapshot with received stock already in `on_hand`. Choose **Include tracked purchase orders** and put only incoming units tracked outside Meridian in `incoming_units`. The planner adds confirmed outstanding units due within each SKU's lead time as of the snapshot. Drafts and sample orders are excluded.
 

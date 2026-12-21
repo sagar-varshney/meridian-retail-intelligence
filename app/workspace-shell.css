@@ -2,40 +2,7 @@
 .workspace-shell {
   --workspace-width: 15.5rem;
   --workspace-gutter: clamp(1.25rem, 3vw, 2.75rem);
-  --workspace-bg: #f6f5f2;
-  --workspace-surface: #fff;
-  --workspace-soft: #f7f7fb;
-  --workspace-sidebar: radial-gradient(ellipse at 0% 0%, #eeeaff 0, transparent 58%), #fbfaf8;
-  --workspace-header: #fffcf6f5;
-  --workspace-text: #1c2740;
-  --workspace-secondary: #526079;
-  --workspace-line: #dcdfee;
-  --workspace-accent: #444bc4;
-  --workspace-highlight: #eeedff;
-  --workspace-hover: #edecf7;
-  --workspace-focus: #4e58d0;
-  --workspace-shadow: 0 5px 18px #302c5310;
-  --overview-chart-grid: #e5e6ef;
-  --overview-chart-label: #55627b;
   background: var(--workspace-bg);
-}
-
-[data-theme="dark"] .workspace-shell {
-  --workspace-bg: #0d1324;
-  --workspace-surface: #172239;
-  --workspace-soft: #121d34;
-  --workspace-sidebar: radial-gradient(ellipse at 0 0, #383168a6, transparent 57%), linear-gradient(155deg, #18213e, #0f182c 65%, #16233b);
-  --workspace-header: #141e34f5;
-  --workspace-text: #f0f3ff;
-  --workspace-secondary: #b6c5de;
-  --workspace-line: #344463;
-  --workspace-accent: #bcc7ff;
-  --workspace-highlight: #283660;
-  --workspace-hover: #223353;
-  --workspace-focus: #bac5ff;
-  --workspace-shadow: 0 5px 20px #05091640;
-  --overview-chart-grid: #344463;
-  --overview-chart-label: #b6c5de;
 }
 
 .workspace-shell :is(button, a, summary, input, select):focus-visible {

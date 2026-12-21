@@ -131,12 +131,6 @@
   font-size: .875rem;
 }
 
-.purchase-toolbar label {
-  display: flex;
-  align-items: center;
-  gap: .6rem;
-}
-
 .purchase-empty {
   flex-wrap: wrap;
   padding: 1rem;
@@ -161,11 +155,6 @@
 
 .purchase-order-toggle[aria-expanded="false"] svg {
   transform: rotate(-90deg);
-}
-
-.purchase-order-toggle span:not(.badge) {
-  color: var(--muted);
-  font-size: .875rem;
 }
 
 .reorder-decision {

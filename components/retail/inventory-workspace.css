@@ -1,0 +1,573 @@
+/* Shared with the signed-in workspace, including the public planner. */
+.reorder-screen {
+  color: var(--workspace-text);
+}
+
+.reorder-screen:has(.reorder-topbar) {
+  min-height: 100dvh;
+  background: var(--workspace-bg);
+}
+
+.reorder-screen .reorder-topbar.topbar {
+  min-height: 4.25rem;
+  border-color: var(--workspace-line);
+  background: var(--workspace-header);
+}
+
+.inventory-page {
+  --inventory-inset: clamp(.875rem, 2vw, 1.375rem);
+  color: var(--workspace-text);
+}
+
+.inventory-page .page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem 1.5rem;
+}
+
+.inventory-page .page-heading h1 {
+  color: var(--workspace-text);
+  font-size: clamp(2rem, 3.8vw, 2.9rem);
+  line-height: 1.15;
+  letter-spacing: -.045em;
+}
+
+.inventory-page :is(.page-heading p, .panel-heading p) {
+  color: var(--workspace-secondary);
+  font-size: .9375rem;
+  line-height: 1.5;
+}
+
+.inventory-page .panel.reorder-panel {
+  border: 1px solid var(--workspace-line);
+  border-radius: .95rem;
+  background: var(--workspace-surface);
+  color: var(--workspace-text);
+  box-shadow: var(--workspace-shadow);
+}
+
+.inventory-page .panel-heading {
+  padding: var(--inventory-inset);
+}
+
+.inventory-page .panel-heading h2 {
+  color: var(--workspace-text);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  scroll-margin-top: 8.25rem;
+}
+
+.inventory-page .reorder-inputs,
+.inventory-page .purchase-list {
+  padding: 0 var(--inventory-inset) var(--inventory-inset);
+}
+
+.inventory-page .reorder-file {
+  background: var(--workspace-soft);
+  border-color: var(--workspace-line);
+}
+
+.inventory-page .reorder-file strong {
+  font-size: 1rem;
+}
+
+.inventory-page :is(.reorder-filename, .reorder-format, .reorder-status, .purchase-include) {
+  font-size: .875rem;
+}
+
+.inventory-page .reorder-filename,
+.inventory-page .purchase-include small {
+  color: var(--workspace-secondary);
+}
+
+.inventory-page :is(.button, .text-button, .inventory-filters button, .purchase-receipts summary),
+.inventory-dialog :is(.button, .icon-button) {
+  min-height: 2.75rem;
+  font-size: .875rem;
+  white-space: normal;
+}
+
+.inventory-page .text-button {
+  color: var(--workspace-accent);
+}
+
+.inventory-page .pagination .button {
+  padding-inline: .65rem;
+}
+
+.inventory-page .badge {
+  font-size: .75rem;
+  white-space: normal;
+}
+
+.recommendation-toolbar,
+.recommendation-list,
+.recommendation-links {
+  margin-inline: var(--inventory-inset);
+}
+
+.inventory-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.inventory-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .45rem .7rem;
+  border: 1px solid var(--workspace-line);
+  border-radius: .6rem;
+  color: var(--workspace-secondary);
+  text-align: start;
+}
+
+.inventory-filters button:hover {
+  background: var(--workspace-hover);
+}
+
+.inventory-filters button[aria-pressed="true"] {
+  background: var(--workspace-highlight);
+  color: var(--workspace-accent);
+  border-color: color-mix(in srgb, var(--workspace-accent) 35%, var(--workspace-line));
+  font-weight: 700;
+}
+
+.inventory-filters button span {
+  font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.recommendation-list,
+.purchase-lines {
+  list-style: none;
+  padding: 0;
+}
+
+.recommendation-list {
+  display: grid;
+  gap: .65rem;
+  margin-block: .9rem;
+}
+
+.recommendation-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.35fr) minmax(7rem, .8fr);
+  gap: .65rem 1rem;
+  align-items: start;
+  padding: .9rem;
+  border: 1px solid var(--workspace-line);
+  border-inline-start-width: 3px;
+  border-radius: .7rem;
+}
+
+.recommendation-row[data-recommendation="reorder"] {
+  border-inline-start-color: var(--workspace-accent);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--workspace-highlight) 64%, transparent), transparent 70%);
+}
+
+.recommendation-row[data-recommendation="needs-data"] {
+  border-inline-start-color: var(--chart-amber, #a06b19);
+}
+
+.recommendation-product h3,
+.purchase-product h3 {
+  font-size: 1rem;
+  color: var(--workspace-text);
+  overflow-wrap: anywhere;
+}
+
+.recommendation-product small,
+.purchase-product small,
+.recommendation-decision p,
+.inventory-metrics small,
+.purchase-order-toggle small {
+  color: var(--workspace-secondary);
+  font-size: .8125rem;
+  overflow-wrap: anywhere;
+}
+
+.recommendation-decision strong {
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+
+[data-recommendation="reorder"] .recommendation-decision strong {
+  color: var(--workspace-accent);
+}
+
+.recommendation-decision p {
+  margin-top: .2rem;
+}
+
+[data-recommendation="needs-data"] .recommendation-decision {
+  grid-column: 2 / -1;
+}
+
+.inventory-metrics {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: .65rem;
+  margin: 0;
+}
+
+.inventory-metrics dt {
+  color: var(--workspace-secondary);
+  font-size: .8125rem;
+}
+
+.inventory-metrics dd {
+  margin: .15rem 0 0;
+  font-size: .9375rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.inventory-metrics small {
+  display: block;
+  font-weight: 400;
+}
+
+.recommendation-review {
+  display: grid;
+  justify-items: start;
+  gap: .3rem;
+}
+
+.recommendation-review .reorder-board-save {
+  margin: 0;
+}
+
+.reviewed-quantity {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  font-size: .8125rem;
+  font-weight: 680;
+  color: var(--green);
+}
+
+.recommendation-empty {
+  padding: .5rem var(--inventory-inset) 1rem;
+  font-size: .9375rem;
+}
+
+.recommendation-draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem 1rem;
+  margin-inline: var(--inventory-inset);
+  padding: .9rem;
+  border-radius: .7rem;
+  background: var(--workspace-soft);
+}
+
+.recommendation-draft h3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+  color: var(--workspace-text);
+  font-size: 1rem;
+}
+
+.recommendation-draft p {
+  margin-top: .25rem;
+  color: var(--workspace-secondary);
+  font-size: .875rem;
+}
+
+.recommendation-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1.2rem;
+  padding-block: .35rem;
+}
+
+.purchase-toolbar {
+  color: var(--workspace-secondary);
+}
+
+.purchase-list .purchase-order {
+  padding: .75rem;
+  border-color: var(--workspace-line);
+  border-radius: .75rem;
+}
+
+.purchase-order-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: .65rem 1rem;
+}
+
+.purchase-order-heading .purchase-order-toggle {
+  flex-wrap: nowrap;
+  min-height: 2.75rem;
+  padding: .4rem;
+  border-radius: .45rem;
+  color: var(--workspace-text);
+}
+
+.purchase-order-toggle:hover {
+  background: var(--workspace-hover);
+}
+
+.purchase-order-toggle > svg {
+  flex: none;
+}
+
+.purchase-order-toggle strong {
+  font-size: 1rem;
+}
+
+.purchase-order-toggle small {
+  display: block;
+}
+
+.purchase-status {
+  display: grid;
+  gap: .2rem;
+  font-size: .875rem;
+}
+
+.purchase-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+}
+
+.purchase-order-heading > .button {
+  justify-self: start;
+}
+
+.purchase-order-detail {
+  margin-top: .6rem;
+  padding: .75rem;
+  border-radius: .55rem;
+  background: var(--workspace-soft);
+}
+
+.purchase-order-detail .purchase-actions {
+  justify-content: space-between;
+  margin: 0 0 .4rem;
+  color: var(--workspace-secondary);
+  font-size: .875rem;
+}
+
+.purchase-lines {
+  display: grid;
+  gap: .65rem;
+  margin: 0;
+}
+
+.purchase-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) auto;
+  gap: .45rem .75rem;
+  align-items: center;
+  padding: .75rem;
+  border: 1px solid var(--workspace-line);
+  border-radius: .55rem;
+  background: var(--workspace-surface);
+}
+
+.purchase-receipts {
+  grid-column: 1 / -1;
+  color: var(--workspace-secondary);
+  font-size: .875rem;
+}
+
+.purchase-receipts summary {
+  display: list-item;
+  align-content: center;
+  width: fit-content;
+  color: var(--workspace-accent);
+  cursor: pointer;
+}
+
+.purchase-receipts ul {
+  padding-inline-start: 1.25rem;
+  margin-block: .2rem;
+}
+
+.receipt-success {
+  display: flex;
+  align-items: flex-start;
+  gap: .55rem;
+  padding: .75rem;
+  margin: 0 0 .75rem;
+  border-radius: .6rem;
+  background: color-mix(in srgb, var(--green) 12%, var(--workspace-surface));
+  font-size: .9375rem;
+}
+
+.receipt-success svg {
+  flex: none;
+  color: var(--green);
+}
+
+.inventory-dialog.modal {
+  border: 1px solid var(--workspace-line);
+  border-radius: .95rem;
+  background: var(--workspace-surface);
+  color: var(--workspace-text);
+}
+
+.inventory-dialog .modal-heading {
+  margin-bottom: .85rem;
+}
+
+.inventory-dialog .modal-heading h2 {
+  color: var(--workspace-text);
+  font-size: 1.375rem;
+  overflow-wrap: anywhere;
+}
+
+.inventory-dialog :is(.modal-heading p, .form p, .reorder-format, .reorder-decision span) {
+  color: var(--workspace-secondary);
+  font-size: .9rem;
+}
+
+.inventory-dialog .form p.negative {
+  color: #a22d42;
+}
+
+[data-theme="dark"] .inventory-dialog .form p.negative {
+  color: #ffacbc;
+}
+
+.inventory-dialog label {
+  font-size: .9375rem;
+  color: var(--workspace-text);
+}
+
+.inventory-dialog .form :is(input, select) {
+  min-height: 3rem;
+  font-size: 1rem;
+}
+
+.receipt-dialog .receipt-metrics {
+  padding: .7rem;
+  border-radius: .6rem;
+  background: var(--workspace-soft);
+}
+
+.receipt-dialog .receipt-metrics dd {
+  font-size: 1.15rem;
+}
+
+.receipt-quantity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .65rem;
+  align-items: end;
+}
+
+.receipt-quantity .button {
+  min-height: 3rem;
+}
+
+.receipt-dialog .receipt-quantity input[type="number"] {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.receipt-dialog .receipt-preview {
+  min-height: 1.5em;
+}
+
+@media (max-width: 1120px) {
+  .recommendation-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(7rem, .65fr);
+  }
+
+  .recommendation-row .inventory-metrics {
+    grid-row: 2;
+    grid-column: 1 / 3;
+  }
+
+  .recommendation-review {
+    grid-column: 3;
+    grid-row: 1 / 3;
+  }
+}
+
+@media (max-width: 720px) {
+  .recommendation-row,
+  .purchase-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .recommendation-row :is(.inventory-metrics, .recommendation-review, .recommendation-decision) {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .recommendation-row .inventory-metrics {
+    padding-block: .5rem;
+    border-block: 1px solid var(--workspace-line);
+  }
+
+  .recommendation-review {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .25rem .6rem;
+  }
+
+  .purchase-order-heading {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .purchase-status {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .purchase-order-heading > .button {
+    width: 100%;
+  }
+
+  .purchase-line > button {
+    justify-self: start;
+  }
+
+  .modal-backdrop:has(.receipt-dialog) {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .receipt-dialog.modal {
+    max-width: 100%;
+    max-height: calc(100dvh - .75rem);
+    padding: 1rem 1rem 0;
+    border-radius: 1rem 1rem 0 0;
+    overscroll-behavior: contain;
+    scroll-padding-bottom: 5rem;
+  }
+
+  .receipt-dialog .modal-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+    gap: .65rem;
+    padding: .7rem 0 max(.85rem, env(safe-area-inset-bottom));
+    background: var(--workspace-surface);
+    border-color: var(--workspace-line);
+  }
+
+  .receipt-dialog .modal-actions .button {
+    min-height: 3rem;
+    justify-content: center;
+  }
+}

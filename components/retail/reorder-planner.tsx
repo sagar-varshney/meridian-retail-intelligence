@@ -1,15 +1,16 @@
-import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
-import {ArrowLeft, Download, FileSpreadsheet, PackagePlus} from 'lucide-react';
+import {useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
+import {ArrowLeft, Check, Download, FileSpreadsheet, PackagePlus} from 'lucide-react';
 import {buildReorderPlan, demandWindowLabel, historyDays, inventoryColumns, orderDraftColumns, reorderLimits, salesColumns, validateReorderInput, type ReorderInput, type ReorderPlan, type ReorderRow} from '@/lib/reorder';
 import {downloadCSV, num} from '@/lib/retail';
 import {reorderAction, type ReviewableReorder} from '@/lib/reorder-action';
-import {purchaseStockAdjustments, type PurchaseDraft, type PurchaseOrder} from '@/lib/purchase-orders';
+import {deliveryDate, purchaseStockAdjustments, type PurchaseDraft, type PurchaseOrder} from '@/lib/purchase-orders';
 import {Badge, Dialog, Logo, Pager} from './ui';
 import InventoryBacktestPanel from './inventory-backtest';
 import RetailInventoryCase from './retail-inventory-case';
 import {PurchaseOrderDraft, type PurchaseOrderApi} from './purchase-orders';
 import ThemeControl from './theme-control';
 import './reorder-planner.css';
+import './inventory-workspace.css';
 
 const files = {
   sales: {label: 'Daily sales CSV', columns: salesColumns, sample: 'meridian-sample-sales.csv'},
@@ -21,6 +22,7 @@ const sampleSnapshot = '2026-10-28';
 
 type CsvFile = {name: string; content: string};
 type EligibleRow = ReviewableReorder;
+type RecommendationFilter = 'all' | ReorderRow['status'];
 type OrderReview = {sku: string; quantity: number};
 type ReorderBoard = {
   save: (action: ReturnType<typeof reorderAction>, requestId: string) => Promise<void>;
@@ -67,7 +69,7 @@ function QuantityReview({row, priorQuantity, save, close}: {
     }
     save({sku: row.sku, quantity: units});
   }
-  return <Dialog title={row.product} subtitle={row.sku} onClose={close}>
+  return <Dialog title={row.product} subtitle={row.sku} onClose={close} className="inventory-dialog">
     <p className="reorder-decision"><strong>{row.suggestedUnits ? `Suggested order: ${num(row.suggestedUnits)} units` : 'No order suggested'}</strong>
       <span>{row.suggestedUnits
         ? `${num(row.inventoryPosition)} units available or on the way, with ${num(row.targetUnits)} needed to cover expected sales.`
@@ -83,7 +85,7 @@ function QuantityReview({row, priorQuantity, save, close}: {
       </dl>
     </details>
     <form className="form reorder-review" onSubmit={submit}>
-      <label>Order quantity<input type="number" min={0} step={row.packSize} required value={quantity} onChange={event => {
+      <label>Order quantity<input type="number" inputMode="numeric" min={0} step={row.packSize} required value={quantity} onChange={event => {
         setQuantity(event.target.value);
         setError('');
       }}/></label>
@@ -112,6 +114,8 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
   const [reviews, setReviews] = useState<Map<string, number>>(new Map());
   const [selected, setSelected] = useState<EligibleRow | null>(null);
   const [page, setPage] = useState(0);
+  const [filter, setFilter] = useState<RecommendationFilter>('all');
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -130,6 +134,7 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
     setPlan(null);
     setReviews(new Map());
     setPage(0);
+    setFilter('all');
     setNotice('');
     setBoardError('');
     setSaved(new Map());
@@ -168,6 +173,10 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
     setPlanVersion(previous => previous + 1);
     setOrderContext(sampleOrder ? `Includes sample order #${sampleOrder.id.slice(0, 8)}` : openOrders ? 'Includes outstanding purchase orders due within each SKU’s lead time' : '');
     setNotice(`Recommendations calculated for ${num(result.rows.length)} SKUs.`);
+    requestAnimationFrame(() => {
+      resultsHeading.current?.focus({preventScroll: true});
+      resultsHeading.current?.scrollIntoView({block: 'start'});
+    });
   }
 
   async function generate(event: FormEvent) {
@@ -200,7 +209,6 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
       setSampleOrderId(order?.id);
       setFileErrors({});
       setUploads({sales, inventory});
-      if (order) requestAnimationFrame(() => document.getElementById('reorder-results')?.scrollIntoView({block: 'start'}));
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -219,8 +227,17 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
     const quantity = reviews.get(row.sku);
     return row.status !== 'needs-data' && quantity !== undefined && quantity > 0 ? [{row, quantity}] : [];
   });
-  const reorderCount = plan?.rows.filter(row => row.status === 'reorder').length ?? 0;
-  const missingCount = plan?.rows.filter(row => row.status === 'needs-data').length ?? 0;
+  const groups = useMemo(() => {
+    const rows = plan?.rows ?? [];
+    const grouped: Record<RecommendationFilter, ReorderRow[]> = {all: rows, reorder: [], hold: [], 'needs-data': []};
+    for (const row of rows) grouped[row.status].push(row);
+    return grouped;
+  }, [plan]);
+  const filters: {value: RecommendationFilter; name: string}[] = [
+    {value: 'all', name: 'All products'}, {value: 'reorder', name: 'To reorder'},
+    {value: 'hold', name: 'Hold'}, {value: 'needs-data', name: 'Needs data'},
+  ];
+  const visibleRows = groups[filter];
 
   async function createPurchaseOrder(draft: PurchaseDraft) {
     if (!purchasing) return;
@@ -264,13 +281,13 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
         <a className="button" href="/?view=reorder"><ArrowLeft size={15}/>Workspace</a>
       </div>
     </header>}
-    <div className={'reorder-main'+(board?' reorder-workspace':'')}>
+    <div className={'reorder-main inventory-page'+(board?' reorder-workspace':'')}>
       <div className="page-heading">
         <div>
           <h1>Reorder planner</h1>
           <p>Use one store’s daily sales and stock levels to decide what to order.</p>
         </div>
-        <button className="button primary" disabled={busy || savingSku !== null} onClick={() => loadSample()}>
+        <button className="button" disabled={busy || savingSku !== null} onClick={() => loadSample()}>
           <FileSpreadsheet size={17}/>Try sample data
         </button>
       </div>
@@ -278,7 +295,7 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
         <div className="panel-heading">
           <div>
             <h2 id="reorder-inputs">Sales and inventory</h2>
-            <p>Synthetic sample files cover five SKUs. Uploaded files are processed in this browser.</p>
+            <p>Upload sales and stock from the same store. Files are processed in your browser.</p>
           </div>
         </div>
         <form className="reorder-inputs" onSubmit={generate}>
@@ -315,65 +332,77 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
         </form>
       </section>
       <div className="reorder-status" role="status">{notice}</div>
-      {plan && <section className="panel reorder-panel" aria-labelledby="reorder-results">
+      {plan && <section className="panel reorder-panel recommendation-panel" aria-labelledby="reorder-results">
         <div className="panel-heading">
           <div>
-            <h2 id="reorder-results">Recommendations</h2>
-            <p>Stock as of {plan.asOf} · Sales from {plan.salesFrom} to {plan.asOf}</p>
+            <h2 id="reorder-results" ref={resultsHeading} tabIndex={-1}>Recommendations</h2>
+            <p>Stock as of {deliveryDate(plan.asOf)} · Sales since {deliveryDate(plan.salesFrom)}</p>
             {orderContext && <p>{orderContext}</p>}
           </div>
+        </div>
+        <div className="recommendation-toolbar">
+          <div className="inventory-filters" role="group" aria-label="Filter recommendations">
+            {filters.map(({value, name}) => <button key={value} aria-pressed={value === filter} onClick={() => {setFilter(value); setPage(0);}}>
+              {name}<span>{num(groups[value].length)}</span>
+            </button>)}
+          </div>
+        </div>
+        <ul className="recommendation-list" aria-label="Product recommendations">
+          {visibleRows.slice(page * pageSize, (page + 1) * pageSize).map(row => {
+            const quantity = reviews.get(row.sku);
+            return <li className="recommendation-row" key={row.sku} data-recommendation={row.status}>
+              <div className="recommendation-product"><h3>{row.product || row.sku}</h3>{row.product && <small>{row.sku}</small>}</div>
+              {row.status === 'needs-data' ? <div className="recommendation-decision">
+                <Badge tone="amber">Needs data</Badge>
+                <p>{row.reason === 'missing-inventory' ? 'SKU is missing from the inventory CSV.'
+                  : `Missing sales for ${row.missingDates.length} of ${historyDays} days. First missing day ${row.missingDates[0]}.`}</p>
+              </div> : <>
+                <div className="recommendation-decision">
+                  <strong>{row.status === 'reorder' ? `Order ${num(row.suggestedUnits)} units` : 'Hold stock'}</strong>
+                  <p>{row.status === 'reorder' ? `${num(row.shortfall)} below target, rounded up to packs of ${num(row.packSize)}.`
+                    : 'Available and incoming stock cover the target.'}</p>
+                </div>
+                <dl className="inventory-metrics">
+                  <div><dt>Stock position</dt><dd>{num(row.inventoryPosition)} units<small>{num(row.onHand)} on hand + {num(row.incoming)} incoming</small></dd></div>
+                  <div><dt>Target stock</dt><dd>{num(row.targetUnits)} units<small>{row.coverageDays} days of coverage</small></dd></div>
+                </dl>
+                <div className="recommendation-review">
+                  {quantity !== undefined && <span className="reviewed-quantity"><Check size={15} aria-hidden="true"/>
+                    {quantity === 0 ? 'Skipped' : `${num(quantity)} approved`}</span>}
+                  <button className="button small-button" disabled={savingSku !== null || saved.has(row.sku)} onClick={() => setSelected(row)}
+                    aria-label={`${quantity !== undefined ? 'Edit review for' : 'Review'} ${row.sku}`}>
+                    {quantity === undefined ? 'Review' : 'Edit review'}
+                  </button>
+                  {board && quantity !== undefined && quantity > 0 && <div className="reorder-board-save">
+                    {saved.has(row.sku) ? <Badge tone="green">Saved to board</Badge> :
+                      <button className="text-button" disabled={savingSku !== null}
+                        aria-label={`Save ${row.sku} to Action Board`} onClick={() => saveToBoard(row, quantity)}>
+                        {savingSku === row.sku ? 'Saving…' : 'Save to Action Board'}
+                      </button>}
+                  </div>}
+                </div>
+              </>}
+            </li>;
+          })}
+        </ul>
+        {!visibleRows.length && <p className="recommendation-empty">No products match this filter.</p>}
+        {visibleRows.length > pageSize && <Pager page={page} total={visibleRows.length} size={pageSize} onChange={setPage}/>}
+        <div className="recommendation-draft">
+          <div>
+            <h3>Order draft <Badge tone="green">{num(reviewed.length)} approved</Badge></h3>
+            <p>{purchasing?.manager && !sampleOrderId ? 'Approve up to 100 product lines for the same supplier.' : 'Review suggested quantities to add products to the draft.'}</p>
+          </div>
+          {boardError && <p className="reorder-error negative" role="alert">{boardError}</p>}
           <div className="reorder-result-actions">
-            {!orderContext && <a className="button" href="#inventory-backtest-heading">Compare reorder policies</a>}
-            {board && <button className="button" disabled={savingSku !== null} onClick={board.open}>Open Action Board</button>}
             {purchasing?.manager && !sampleOrderId && <button className="button primary" disabled={!reviewed.length || reviewed.length > 100 || busy || savingSku !== null} onClick={() => setNewOrder(true)}>Create purchase order</button>}
-            {onOpenOrders && <button className="button" onClick={onOpenOrders}>View purchase orders</button>}
             <button className="button" disabled={!reviewed.length} onClick={exportOrder}><Download size={16}/>Export order draft</button>
           </div>
         </div>
-        <div className="reorder-summary">
-          <Badge tone="blue">{num(reorderCount)} to reorder</Badge>
-          <Badge tone="amber">{num(missingCount)} need data</Badge>
-          <Badge tone="green">{num(reviewed.length)} in order draft</Badge>
-          <p>{purchasing?.manager && !sampleOrderId ? 'Review up to 100 lines for the same supplier, then create a purchase order.' : 'Review each suggested quantity before exporting.'}</p>
-          {boardError && <p className="reorder-error negative" role="alert">{boardError}</p>}
+        <div className="recommendation-links">
+          {!orderContext && <a className="text-button" href="#inventory-backtest-heading">Compare reorder policies</a>}
+          {board && <button className="text-button" disabled={savingSku !== null} onClick={board.open}>Open Action Board</button>}
+          {onOpenOrders && <button className="text-button" onClick={onOpenOrders}>View purchase orders</button>}
         </div>
-        <div className="reorder-table-wrap" role="region" aria-label="Recommendations table" tabIndex={0}>
-          <table className="reorder-table">
-            <thead><tr><th scope="col">Product</th><th scope="col" className="reorder-stock-column">Stock position</th><th scope="col" className="reorder-stock-column">Target stock</th><th scope="col">Suggested order</th><th scope="col">Review</th></tr></thead>
-            <tbody>{plan.rows.slice(page * pageSize, (page + 1) * pageSize).map(row => {
-              const quantity = reviews.get(row.sku);
-              return <tr key={row.sku}>
-                <th scope="row"><strong>{row.product || row.sku}</strong>{row.product && <small>{row.sku}</small>}</th>
-                {row.status === 'needs-data' ?
-                  <td colSpan={4}>
-                    <Badge tone="amber">Needs data</Badge>
-                    <span className="reorder-data-reason">{row.reason === 'missing-inventory'
-                      ? 'SKU is missing from the inventory CSV.'
-                      : `Missing sales for ${row.missingDates.length} of ${historyDays} days. First missing day ${row.missingDates[0]}.`}</span>
-                  </td> :
-                  <>
-                    <td className="reorder-stock-column">{num(row.inventoryPosition)} units<small>{num(row.onHand)} on hand + {num(row.incoming)} incoming</small></td>
-                    <td className="reorder-stock-column">{num(row.targetUnits)} units<small>{row.coverageDays} days of coverage</small></td>
-                    <td><Badge tone={row.status === 'reorder' ? 'blue' : 'neutral'}>{row.status === 'reorder' ? `${num(row.suggestedUnits)} units` : 'Hold'}</Badge></td>
-                    <td>
-                      <button className="button small-button" disabled={savingSku !== null || saved.has(row.sku)} onClick={() => setSelected(row)}
-                        aria-label={`${quantity !== undefined ? 'Edit review for' : 'Review'} ${row.sku}`}>
-                        {quantity === undefined ? 'Review' : quantity === 0 ? 'Skipped' : `${num(quantity)} units approved`}
-                      </button>
-                      {board && quantity !== undefined && quantity > 0 && <div className="reorder-board-save">
-                        {saved.has(row.sku) ? <Badge tone="green">Saved to board</Badge> :
-                          <button className="button small-button" disabled={savingSku !== null}
-                            aria-label={`Save ${row.sku} to Action Board`} onClick={() => saveToBoard(row, quantity)}>
-                            {savingSku === row.sku ? 'Saving…' : 'Save to Action Board'}
-                          </button>}
-                      </div>}
-                    </td>
-                  </>}
-              </tr>;
-            })}</tbody>
-          </table>
-        </div>
-        {plan.rows.length > pageSize && <Pager page={page} total={plan.rows.length} size={pageSize} onChange={setPage}/>}
       </section>}
       {plan && uploads.sales && !orderContext && <InventoryBacktestPanel key={planVersion}
         plan={plan} salesCsv={uploads.sales.content}

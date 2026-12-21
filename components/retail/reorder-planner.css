@@ -226,19 +226,6 @@
   color: var(--ink);
 }
 
-.reorder-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
-  padding: 0 1.375rem 1rem;
-}
-
-.reorder-summary p {
-  flex-basis: 100%;
-  margin-block-start: .25rem;
-  font-size: .75rem;
-}
-
 .reorder-table-wrap {
   max-width: 100%;
   overflow-x: auto;
@@ -267,11 +254,6 @@
   display: block;
   margin-block-start: .25rem;
   color: var(--muted);
-}
-
-.reorder-data-reason {
-  display: inline-block;
-  margin-inline-start: .5rem;
 }
 
 .reorder-math {
@@ -333,8 +315,7 @@
     gap: .75rem;
   }
 
-  .reorder-inputs,
-  .reorder-summary {
+  .reorder-inputs {
     padding-inline: 1rem;
   }
 
@@ -359,19 +340,11 @@
     width: 38%;
   }
 
-  .reorder-stock-column {
-    display: none;
-  }
-
   .reorder-table .small-button {
     padding-inline: .375rem;
     white-space: normal;
   }
 
-  .reorder-data-reason {
-    display: block;
-    margin: .375rem 0 0;
-  }
 }
 .purchase-fields {
   display: grid;
@@ -394,15 +367,6 @@
 
 .purchase-order + .purchase-order {
   margin-top: .75rem;
-}
-
-.purchase-order summary {
-  cursor: pointer;
-}
-
-.purchase-order summary > * {
-  display: inline-block;
-  margin: .25rem .625rem .25rem 0;
 }
 
 .purchase-actions {
