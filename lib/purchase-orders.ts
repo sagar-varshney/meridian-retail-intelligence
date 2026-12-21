@@ -32,6 +32,36 @@ export function purchaseOrderStatus(order: PurchaseOrder) {
   return order.receipts.length ? 'Partially received' : 'Ordered';
 }
 
+export function storeDate(now = new Date()) {
+  return new Date(now.valueOf() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
+export function deliveryDate(date: string) {
+  return new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeZone: 'UTC'}).format(new Date(date));
+}
+
+export function purchaseOrderSummary(order: PurchaseOrder, today: string) {
+  const unitsDue = order.placedOn ? order.lines.reduce((total, line) =>
+    total + Math.max(0, line.quantity - receivedUnits(order, line.sku)), 0) : 0;
+  let attention: 'overdue' | 'due-soon' | 'partial' | null = null;
+  if (unitsDue && !order.sample) {
+    const dueSoon = new Date(Date.parse(today) + 3 * 86_400_000).toISOString().slice(0, 10);
+    if (order.expectedOn < today) attention = 'overdue';
+    else if (order.expectedOn <= dueSoon) attention = 'due-soon';
+    else if (order.receipts.length) attention = 'partial';
+  }
+  return {unitsDue, attention};
+}
+
+export function sortPurchaseOrders(orders: PurchaseOrder[], today: string) {
+  const priority = {overdue: 0, 'due-soon': 1, partial: 2};
+  return orders.map(order => ({order, ...purchaseOrderSummary(order, today)})).sort((a, b) => {
+    const rank = ({attention, order, unitsDue}: typeof a) =>
+      attention ? priority[attention] : order.sample ? 6 : unitsDue ? 3 : order.placedOn ? 5 : 4;
+    return rank(a) - rank(b) || a.order.expectedOn.localeCompare(b.order.expectedOn);
+  });
+}
+
 export function purchaseStockAdjustments(orders: PurchaseOrder[], sampleOrderId?: string): AdjustStock {
   const bySku = new Map<string, {order: PurchaseOrder; quantity: number}[]>();
   for (const order of orders) {

@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {purchaseOrderStatus, purchaseStockAdjustments} from '../lib/purchase-orders.ts';
+import {purchaseOrderStatus, purchaseStockAdjustments, sortPurchaseOrders} from '../lib/purchase-orders.ts';
 import {buildReorderPlan, orderDraftColumns, validateReorderInput} from '../lib/reorder.ts';
 import {reorderAction, reorderDatasetId} from '../lib/reorder-action.ts';
 import {backtestInventory} from '../lib/inventory-backtest.ts';
@@ -10,6 +10,22 @@ import {compareInventoryCosts, retailTuningCosts, runRetailInventoryCase} from '
 const sales = readFileSync(new URL('../public/data/reorder/meridian-sample-sales.csv', import.meta.url), 'utf8');
 const inventory = readFileSync(new URL('../public/data/reorder/meridian-sample-inventory.csv', import.meta.url), 'utf8');
 const replay = readFileSync(new URL('../public/data/reorder/meridian-sample-replay.csv', import.meta.url), 'utf8');
+
+test('order attention prioritizes overdue and upcoming deliveries while excluding drafts and sample orders', () => {
+  const entry = {placedOn: '2026-10-28', expectedOn: '2026-11-01', sample: false, lines: [{sku: 'KETTLE-01', quantity: 42}],
+    receipts: [{sku: 'KETTLE-01', units: 18}]};
+  const orders = sortPurchaseOrders([
+    {...entry, id: 'sample', sample: true},
+    {...entry, id: 'later', expectedOn: '2026-11-14'},
+    {...entry, id: 'draft', placedOn: null, receipts: []},
+    {...entry, id: 'due', expectedOn: '2026-11-05'},
+    {...entry, id: 'late'},
+    {...entry, id: 'received', receipts: [{sku: 'KETTLE-01', units: 42}]},
+  ], '2026-11-02');
+  assert.deepEqual(orders.filter(row => row.attention).map(({order, attention, unitsDue}) => [order.id, attention, unitsDue]), [
+    ['late', 'overdue', 24], ['due', 'due-soon', 24], ['later', 'partial', 24],
+  ]);
+});
 
 test('sample purchase receipts move kettles from incoming to on hand without double counting', () => {
   const order = {
