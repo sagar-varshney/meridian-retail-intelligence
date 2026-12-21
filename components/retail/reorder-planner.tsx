@@ -31,6 +31,24 @@ function sampleUrl(kind: ReorderInput) {
   return '/data/reorder/' + files[kind].sample;
 }
 
+async function loadSampleFile(kind: ReorderInput): Promise<CsvFile> {
+  const response = await fetch(sampleUrl(kind));
+  if (!response.ok) throw new Error('The sample files could not be loaded. Try again or upload the CSVs.');
+  return {name: files[kind].sample, content: await response.text()};
+}
+
+async function uploadedSample(sales: CsvFile, inventory: CsvFile) {
+  if (sales.name !== files.sales.sample || inventory.name !== files.inventory.sample) return false;
+  const normalize = (content: string) => content.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trimEnd();
+  try {
+    const [sampleSales, sampleInventory] = await Promise.all(fileKinds.map(loadSampleFile));
+    return normalize(sales.content) === normalize(sampleSales.content)
+      && normalize(inventory.content) === normalize(sampleInventory.content);
+  } catch {
+    return false;
+  }
+}
+
 function QuantityReview({row, priorQuantity, save, close}: {
   row: EligibleRow;
   priorQuantity?: number;
@@ -182,10 +200,12 @@ export default function ReorderPlanner({board, purchasing}: {board?: ReorderBoar
     setError('');
     setBusy(true);
     try {
-      const incoming = purchasing && (sampleOrderId || (useOpenOrders && !isSample)) ? await refreshOrders() : undefined;
+      const sample = isSample || await uploadedSample(uploads.sales, uploads.inventory);
+      const incoming = purchasing && (sampleOrderId || (useOpenOrders && !sample)) ? await refreshOrders() : undefined;
       const sampleOrder = sampleOrderId ? incoming?.find(order => order.id === sampleOrderId) : undefined;
       if (sampleOrderId && !sampleOrder) throw new Error('This sample purchase order could not be loaded.');
       calculate(uploads.sales, uploads.inventory, incoming, sampleOrder);
+      setIsSample(sample);
     } catch (cause) {
       clearPlan();
       setError((cause as Error).message);
@@ -198,11 +218,7 @@ export default function ReorderPlanner({board, purchasing}: {board?: ReorderBoar
     setBusy(true);
     setError('');
     try {
-      const [sales, inventory] = await Promise.all(fileKinds.map(async kind => {
-        const response = await fetch(sampleUrl(kind));
-        if (!response.ok) throw new Error('The sample files could not be loaded. Try again or upload the CSVs.');
-        return {name: files[kind].sample, content: await response.text()};
-      }));
+      const [sales, inventory] = await Promise.all(fileKinds.map(loadSampleFile));
       const freshOrder = order ? (await refreshOrders()).find(current => current.id === order.id) : undefined;
       if (order && !freshOrder) throw new Error('This sample purchase order could not be loaded.');
       calculate(sales, inventory, freshOrder ? [freshOrder] : undefined, freshOrder);
