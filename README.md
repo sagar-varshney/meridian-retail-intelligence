@@ -14,6 +14,16 @@ An independent React/TypeScript application with a Node/Express API. Render host
 
 Use the account menu in the header to change the appearance, open workspace settings, find the glossary or sign out. The appearance setting offers **System**, **Light** and **Dark**. Press **Ctrl+K** or **⌘K** to search products and customers.
 
+## Action Board and Data Studio
+
+On **Action Board**, search by title, owner, description or evidence, and filter by source, priority and status. Drag cards between columns on desktop or use **Move to** on a card. Open the card to add comments or record an outcome.
+
+In **Data Studio**, start with **Import a CSV** or choose **Use sample** in the sample library. Choose the file and currency, match the six required columns, then review the first rows before importing. Customer ID and country are optional. Use **Import history** to reopen a dataset, archive it, or restore it.
+
+## GitHub workflow
+
+Start a branch from `main` for each feature or fix and open a pull request. Describe the change and how you tested it; include desktop and mobile screenshots for UI changes. GitHub Actions runs **Test and build** for pull requests and pushes to `main`. Review the diff and wait for the checks before squash-merging. The checks run without a production database or deployment credentials.
+
 ## Reorder planner
 
 Run `pnpm install --frozen-lockfile` and `pnpm dev`, then open [the local reorder planner](http://127.0.0.1:5180/reorder). This route runs in the browser and opens without signing in or configuring Supabase.
