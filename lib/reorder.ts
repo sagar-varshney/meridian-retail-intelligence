@@ -1,4 +1,5 @@
 import {parseCSV} from './import-analysis.ts';
+import type {AdjustStock} from './purchase-orders.ts';
 
 export const historyDays = 28;
 export type ReorderPolicy = {window: number; recentWeight: number; reviewDays: number; bufferDays: number};
@@ -148,7 +149,7 @@ export function replenishment(history: readonly number[], leadDays: number, inve
   return {coverageDays, targetUnits, shortfall, suggestedUnits, dailyRate: numerator / denominator};
 }
 
-export function buildReorderPlan(salesCsv: string, inventoryCsv: string): ReorderPlan {
+export function buildReorderPlan(salesCsv: string, inventoryCsv: string, adjustStock?: AdjustStock): ReorderPlan {
   const inventory = new Map<string, Stock>();
   let asOf = '';
   let snapshotDay = 0;
@@ -187,15 +188,20 @@ export function buildReorderPlan(salesCsv: string, inventoryCsv: string): Reorde
   }
 
   const rows: ReorderRow[] = [];
-  for (const [sku, stock] of inventory) {
+  for (const [sku, snapshot] of inventory) {
     const daily = sales.get(sku);
     const missingDates = days.filter(day => !daily?.has(day)).map(day => new Date(day).toISOString().slice(0, 10));
     if (!daily || missingDates.length) {
-      rows.push({sku, product: stock.product, status: 'needs-data', reason: 'missing-sales', missingDates});
+      rows.push({sku, product: snapshot.product, status: 'needs-data', reason: 'missing-sales', missingDates});
       continue;
     }
 
     const unitsSold = [...daily.values()].reduce((total, units) => total + units, 0);
+    const dueBy = new Date(snapshotDay + snapshot.leadDays * millisecondsPerDay).toISOString().slice(0, 10);
+    const adjustment = adjustStock?.(sku, asOf, dueBy);
+    const stock = adjustment ? {
+      ...snapshot, onHand: snapshot.onHand + adjustment.received, incoming: snapshot.incoming + adjustment.incoming,
+    } : snapshot;
     const inventoryPosition = stock.onHand + stock.incoming;
     const policy = policyForLeadTime(stock.leadDays);
     const recommendation = replenishment(days.map(day => daily.get(day)!), stock.leadDays, inventoryPosition, stock.packSize, policy);

@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {purchaseOrderStatus, purchaseStockAdjustments} from '../lib/purchase-orders.ts';
 import {buildReorderPlan, orderDraftColumns, validateReorderInput} from '../lib/reorder.ts';
 import {reorderAction, reorderDatasetId} from '../lib/reorder-action.ts';
 import {backtestInventory} from '../lib/inventory-backtest.ts';
@@ -9,6 +10,41 @@ import {compareInventoryCosts, retailTuningCosts, runRetailInventoryCase} from '
 const sales = readFileSync(new URL('../public/data/reorder/meridian-sample-sales.csv', import.meta.url), 'utf8');
 const inventory = readFileSync(new URL('../public/data/reorder/meridian-sample-inventory.csv', import.meta.url), 'utf8');
 const replay = readFileSync(new URL('../public/data/reorder/meridian-sample-replay.csv', import.meta.url), 'utf8');
+
+test('sample purchase receipts move kettles from incoming to on hand without double counting', () => {
+  const order = {
+    id: 'sample', sample: true, snapshotDate: '2026-10-28', expectedOn: '2026-11-01',
+    placedOn: null, lines: [{sku: 'KETTLE-01', quantity: 42}], receipts: [],
+  };
+  const kettle = () => buildReorderPlan(sales, inventory, purchaseStockAdjustments([order], order.id))
+    .rows.find(row => row.sku === 'KETTLE-01');
+  assert.equal(purchaseOrderStatus(order), 'Draft');
+  assert.equal(kettle().suggestedUnits, 42);
+  order.placedOn = order.snapshotDate;
+  assert.equal(purchaseOrderStatus(order), 'Ordered');
+  assert.deepEqual([kettle().onHand, kettle().incoming, kettle().suggestedUnits], [12, 50, 0]);
+  order.receipts.push({sku: 'KETTLE-01', units: 18, receivedOn: '2026-11-01'});
+  assert.equal(purchaseOrderStatus(order), 'Partially received');
+  assert.deepEqual([kettle().onHand, kettle().incoming, kettle().suggestedUnits], [30, 32, 0]);
+  order.receipts.push({sku: 'KETTLE-01', units: 24, receivedOn: '2026-11-02'});
+  assert.equal(purchaseOrderStatus(order), 'Received');
+  assert.deepEqual([kettle().onHand, kettle().incoming, kettle().suggestedUnits], [54, 8, 0]);
+  assert.deepEqual(purchaseStockAdjustments([order])('KETTLE-01', '2026-11-02', '2026-11-07'), {received: 0, incoming: 0});
+});
+
+test('real replanning adds only confirmed stock still due at the snapshot within lead time', () => {
+  const order = {
+    id: 'real', sample: false, placedOn: '2026-10-28', expectedOn: '2026-11-01',
+    lines: [{sku: 'KETTLE-01', quantity: 42}],
+    receipts: [{sku: 'KETTLE-01', units: 18, receivedOn: '2026-10-30'}],
+  };
+  const adjustments = purchaseStockAdjustments([order]);
+  assert.deepEqual(adjustments('KETTLE-01', '2026-10-27', '2026-11-01'), {received: 0, incoming: 0});
+  assert.deepEqual(adjustments('KETTLE-01', '2026-10-28', '2026-10-31'), {received: 0, incoming: 0});
+  assert.deepEqual(adjustments('KETTLE-01', '2026-10-28', '2026-11-02'), {received: 0, incoming: 42});
+  assert.deepEqual(adjustments('KETTLE-01', '2026-10-30', '2026-11-04'), {received: 0, incoming: 24});
+  assert.deepEqual(adjustments('FILTER-02', '2026-10-30', '2026-11-04'), {received: 0, incoming: 0});
+});
 
 test('the cost-tuned candidate matches the published replay and saves at five per order line', () => {
   const readCaseFile = name => readFileSync(new URL(`../public/data/reorder/retail-case/${name}`, import.meta.url), 'utf8');

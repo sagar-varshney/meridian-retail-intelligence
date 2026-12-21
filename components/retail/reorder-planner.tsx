@@ -1,11 +1,13 @@
-import {useState, type ChangeEvent, type FormEvent} from 'react';
+import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {ArrowLeft, Download, FileSpreadsheet, PackagePlus} from 'lucide-react';
 import {buildReorderPlan, demandWindowLabel, historyDays, inventoryColumns, orderDraftColumns, reorderLimits, salesColumns, validateReorderInput, type ReorderInput, type ReorderPlan, type ReorderRow} from '@/lib/reorder';
 import {downloadCSV, num} from '@/lib/retail';
 import {reorderAction, type ReviewableReorder} from '@/lib/reorder-action';
+import {purchaseStockAdjustments, type PurchaseDraft, type PurchaseOrder} from '@/lib/purchase-orders';
 import {Badge, Dialog, Logo, Pager} from './ui';
 import InventoryBacktestPanel from './inventory-backtest';
 import RetailInventoryCase from './retail-inventory-case';
+import {PurchaseOrderDraft, PurchaseOrders, type PurchaseOrderApi} from './purchase-orders';
 import ThemeControl from './theme-control';
 import './reorder-planner.css';
 
@@ -70,7 +72,7 @@ function QuantityReview({row, priorQuantity, save, close}: {
   </Dialog>;
 }
 
-export default function ReorderPlanner({board}: {board?: ReorderBoard}) {
+export default function ReorderPlanner({board, purchasing}: {board?: ReorderBoard; purchasing?: PurchaseOrderApi}) {
   const [uploads, setUploads] = useState<Partial<Record<ReorderInput, CsvFile>>>({});
   const [fileErrors, setFileErrors] = useState<Partial<Record<ReorderInput, string>>>({});
   const [plan, setPlan] = useState<ReorderPlan | null>(null);
@@ -85,6 +87,50 @@ export default function ReorderPlanner({board}: {board?: ReorderBoard}) {
   const [saved, setSaved] = useState<Map<string, number>>(new Map());
   const [savingSku, setSavingSku] = useState<string | null>(null);
   const [requestIds, setRequestIds] = useState<Map<string, string>>(new Map());
+  const [orders, setOrders] = useState<PurchaseOrder[]>([]);
+  const ordersRequest = useRef(0);
+  const [ordersError, setOrdersError] = useState('');
+  const [ordersBusy, setOrdersBusy] = useState(Boolean(purchasing));
+  const [newOrder, setNewOrder] = useState(false);
+  const [isSample, setIsSample] = useState(false);
+  const [sampleOrderId, setSampleOrderId] = useState<string>();
+  const [useOpenOrders, setUseOpenOrders] = useState(false);
+  const [orderContext, setOrderContext] = useState('');
+
+  useEffect(() => {
+    if (!purchasing) return;
+    const request = ++ordersRequest.current;
+    purchasing.list().then(data => {
+      if (request === ordersRequest.current) setOrders(data);
+    }).catch(cause => {
+      if (request === ordersRequest.current) setOrdersError((cause as Error).message);
+    }).finally(() => {
+      if (request === ordersRequest.current) setOrdersBusy(false);
+    });
+    return () => {++ordersRequest.current;};
+  }, []);
+
+  async function refreshOrders() {
+    if (!purchasing) return [];
+    const request = ++ordersRequest.current;
+    setOrdersBusy(true);
+    setOrdersError('');
+    try {
+      const data = await purchasing.list();
+      if (request === ordersRequest.current) setOrders(data);
+      return data;
+    } catch (cause) {
+      if (request === ordersRequest.current) setOrdersError((cause as Error).message);
+      throw cause;
+    } finally {
+      if (request === ordersRequest.current) setOrdersBusy(false);
+    }
+  }
+
+  function updateOrder(order: PurchaseOrder) {
+    setOrders(previous => previous.some(item => item.id === order.id)
+      ? previous.map(item => item.id === order.id ? order : item) : [order, ...previous]);
+  }
 
   function clearPlan() {
     setPlan(null);
@@ -94,12 +140,15 @@ export default function ReorderPlanner({board}: {board?: ReorderBoard}) {
     setBoardError('');
     setSaved(new Map());
     setRequestIds(new Map());
+    setOrderContext('');
   }
 
   async function chooseFile(kind: ReorderInput, event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
     if (!file) return;
+    setIsSample(false);
+    setSampleOrderId(undefined);
     setBusy(true);
     setError('');
     setFileErrors(previous => ({...previous, [kind]: undefined}));
@@ -117,27 +166,35 @@ export default function ReorderPlanner({board}: {board?: ReorderBoard}) {
     }
   }
 
-  function calculate(sales: CsvFile, inventory: CsvFile) {
-    const result = buildReorderPlan(sales.content, inventory.content);
+  function calculate(sales: CsvFile, inventory: CsvFile, openOrders?: PurchaseOrder[], sampleOrder?: PurchaseOrder) {
+    const result = buildReorderPlan(sales.content, inventory.content,
+      openOrders ? purchaseStockAdjustments(openOrders, sampleOrder?.id) : undefined);
     clearPlan();
     setPlan(result);
     setPlanVersion(previous => previous + 1);
+    setOrderContext(sampleOrder ? `Includes sample order #${sampleOrder.id.slice(0, 8)}` : openOrders ? 'Includes outstanding purchase orders due within each SKU’s lead time' : '');
     setNotice(`Recommendations calculated for ${num(result.rows.length)} SKUs.`);
   }
 
-  function generate(event: FormEvent) {
+  async function generate(event: FormEvent) {
     event.preventDefault();
     if (!uploads.sales || !uploads.inventory) return;
     setError('');
+    setBusy(true);
     try {
-      calculate(uploads.sales, uploads.inventory);
+      const incoming = purchasing && (sampleOrderId || (useOpenOrders && !isSample)) ? await refreshOrders() : undefined;
+      const sampleOrder = sampleOrderId ? incoming?.find(order => order.id === sampleOrderId) : undefined;
+      if (sampleOrderId && !sampleOrder) throw new Error('This sample purchase order could not be loaded.');
+      calculate(uploads.sales, uploads.inventory, incoming, sampleOrder);
     } catch (cause) {
       clearPlan();
       setError((cause as Error).message);
+    } finally {
+      setBusy(false);
     }
   }
 
-  async function loadSample() {
+  async function loadSample(order?: PurchaseOrder) {
     setBusy(true);
     setError('');
     try {
@@ -146,9 +203,14 @@ export default function ReorderPlanner({board}: {board?: ReorderBoard}) {
         if (!response.ok) throw new Error('The sample files could not be loaded. Try again or upload the CSVs.');
         return {name: files[kind].sample, content: await response.text()};
       }));
-      calculate(sales, inventory);
+      const freshOrder = order ? (await refreshOrders()).find(current => current.id === order.id) : undefined;
+      if (order && !freshOrder) throw new Error('This sample purchase order could not be loaded.');
+      calculate(sales, inventory, freshOrder ? [freshOrder] : undefined, freshOrder);
+      setIsSample(true);
+      setSampleOrderId(freshOrder?.id);
       setFileErrors({});
       setUploads({sales, inventory});
+      if (freshOrder) requestAnimationFrame(() => document.getElementById('reorder-results')?.scrollIntoView({block: 'start'}));
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -162,6 +224,16 @@ export default function ReorderPlanner({board}: {board?: ReorderBoard}) {
   });
   const reorderCount = plan?.rows.filter(row => row.status === 'reorder').length ?? 0;
   const missingCount = plan?.rows.filter(row => row.status === 'needs-data').length ?? 0;
+
+  async function createPurchaseOrder(draft: PurchaseDraft) {
+    if (!purchasing) return;
+    const order = await purchasing.create(draft);
+    updateOrder(order);
+    setNewOrder(false);
+    setReviews(new Map());
+    setNotice('Purchase order saved as a draft.');
+    document.getElementById('purchase-orders')?.scrollIntoView({block: 'start'});
+  }
 
   function exportOrder() {
     if (!plan || !reviewed.length) return;
@@ -202,7 +274,7 @@ export default function ReorderPlanner({board}: {board?: ReorderBoard}) {
           <h1>Reorder planner</h1>
           <p>Use one store’s daily sales and stock levels to decide what to order.</p>
         </div>
-        <button className="button primary" disabled={busy || savingSku !== null} onClick={loadSample}>
+        <button className="button primary" disabled={busy || savingSku !== null} onClick={() => loadSample()}>
           <FileSpreadsheet size={17}/>Try sample data
         </button>
       </div>
@@ -236,8 +308,12 @@ export default function ReorderPlanner({board}: {board?: ReorderBoard}) {
             <p>For 3-, 7- and 14-day supplier lead times, Meridian uses a daily review with a buffer fitted to that lead time. Other lead times use the weekly 7-day-average baseline. Count incoming stock due within the lead time. Meridian subtracts on-hand and incoming stock from the target, then rounds the shortfall up to a full pack.</p>
             <p>Each file supports up to 20,000 rows and 3 MB. Use dates in YYYY-MM-DD format and sales in whole units. For a backtest, load the replay period separately after generating recommendations.</p>
           </details>
+          {purchasing && !isSample && <label className="purchase-include">
+            <input type="checkbox" checked={useOpenOrders} onChange={event => setUseOpenOrders(event.target.checked)}/>
+            <span>Include tracked purchase orders<small>Use a fresh on-hand snapshot that includes received stock. Put only incoming units tracked outside Meridian in <code>incoming_units</code>.</small></span>
+          </label>}
           {error && <p className="reorder-error negative" role="alert">{error}</p>}
-          <button type="submit" className="button primary" disabled={busy || savingSku !== null || !uploads.sales || !uploads.inventory}>
+          <button type="submit" className="button primary" disabled={busy || savingSku !== null || !uploads.sales || !uploads.inventory || (ordersBusy && useOpenOrders && !isSample)}>
             <PackagePlus size={17}/>Generate recommendations
           </button>
         </form>
@@ -248,10 +324,12 @@ export default function ReorderPlanner({board}: {board?: ReorderBoard}) {
           <div>
             <h2 id="reorder-results">Recommendations</h2>
             <p>Stock as of {plan.asOf} · Sales from {plan.salesFrom} to {plan.asOf}</p>
+            {orderContext && <p>{orderContext}</p>}
           </div>
           <div className="reorder-result-actions">
-            <a className="button" href="#inventory-backtest-heading">Compare reorder policies</a>
+            {!orderContext && <a className="button" href="#inventory-backtest-heading">Compare reorder policies</a>}
             {board && <button className="button" disabled={savingSku !== null} onClick={board.open}>Open Action Board</button>}
+            {purchasing?.manager && !sampleOrderId && <button className="button primary" disabled={!reviewed.length || reviewed.length > 100 || busy || ordersBusy || Boolean(ordersError) || savingSku !== null} onClick={() => setNewOrder(true)}>Create purchase order</button>}
             <button className="button" disabled={!reviewed.length} onClick={exportOrder}><Download size={16}/>Export order draft</button>
           </div>
         </div>
@@ -259,7 +337,7 @@ export default function ReorderPlanner({board}: {board?: ReorderBoard}) {
           <Badge tone="blue">{num(reorderCount)} to reorder</Badge>
           <Badge tone="amber">{num(missingCount)} need data</Badge>
           <Badge tone="green">{num(reviewed.length)} in order draft</Badge>
-          <p>{board ? 'Review each quantity. Save a reviewed SKU to the Action Board or export the order draft.' : 'Review each suggested quantity before exporting. Reviews are kept until you leave this page or generate a fresh plan.'}</p>
+          <p>{purchasing?.manager && !sampleOrderId ? 'Review up to 100 lines for the same supplier, then create a purchase order.' : 'Review each suggested quantity before exporting.'}</p>
           {boardError && <p className="reorder-error negative" role="alert">{boardError}</p>}
         </div>
         <div className="reorder-table-wrap" role="region" aria-label="Recommendations table" tabIndex={0}>
@@ -300,11 +378,15 @@ export default function ReorderPlanner({board}: {board?: ReorderBoard}) {
         </div>
         {plan.rows.length > pageSize && <Pager page={page} total={plan.rows.length} size={pageSize} onChange={setPage}/>}
       </section>}
-      {plan && uploads.sales && <InventoryBacktestPanel key={planVersion}
+      {purchasing && <PurchaseOrders api={purchasing} orders={orders} reload={() => {void refreshOrders().catch(() => {});}}
+        loading={ordersBusy || busy} error={ordersError} changed={updateOrder} replanSample={order => {void loadSample(order);}}/>}
+      {plan && uploads.sales && !orderContext && <InventoryBacktestPanel key={planVersion}
         plan={plan} salesCsv={uploads.sales.content}
         sample={plan.asOf===sampleSnapshot && uploads.sales.name===files.sales.sample && uploads.inventory?.name===files.inventory.sample}/>}
       <RetailInventoryCase/>
     </div>
+    {newOrder && plan && <PurchaseOrderDraft snapshotDate={plan.asOf} sample={isSample} close={() => setNewOrder(false)} create={createPurchaseOrder}
+      lines={reviewed.map(({row, quantity}) => ({sku: row.sku, product: row.product, packSize: row.packSize, quantity}))}/>}
     {selected && <QuantityReview row={selected} priorQuantity={reviews.get(selected.sku)} close={() => setSelected(null)}
       save={({sku, quantity}) => {
         setReviews(previous => new Map(previous).set(sku, quantity));

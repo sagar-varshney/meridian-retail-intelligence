@@ -373,3 +373,59 @@
     margin: .375rem 0 0;
   }
 }
+.purchase-fields {
+  display: grid;
+  gap: .75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.purchase-list {
+  padding: 0 1.25rem 1.25rem;
+}
+
+.purchase-order {
+  border: 1px solid var(--line);
+  border-radius: .625rem;
+  padding: .75rem;
+}
+
+.purchase-order + .purchase-order {
+  margin-top: .75rem;
+}
+
+.purchase-order summary {
+  cursor: pointer;
+}
+
+.purchase-order summary > * {
+  display: inline-block;
+  margin: .25rem .625rem .25rem 0;
+}
+
+.purchase-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+  margin: .75rem 0;
+}
+
+.purchase-include {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  margin: .875rem 0;
+}
+
+.purchase-include input {
+  width: auto;
+  margin-top: .2rem;
+}
+
+.purchase-include small {
+  display: block;
+  color: var(--muted);
+}

@@ -3,6 +3,7 @@ import path from 'node:path';
 import {createClient} from '@supabase/supabase-js';
 import {analyseCSV} from '../lib/import-analysis';
 import {reorderDatasetId} from '../lib/reorder-action';
+import {servePurchaseOrders} from './purchase-orders';
 
 const app=express();app.set('trust proxy',1);app.disable('x-powered-by');
 const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY;
@@ -33,6 +34,7 @@ app.use('/api',async(req,res)=>{
   const member=memberships.find(m=>m.workspace_id===wid);if(!member){res.status(403).json({error:'You are not a member of this workspace.'});return}
   const manager=member.role==='manager',parts=req.path.slice(1).split('/'),p=parts.join('/'),method=req.method,v=req.body||{};
   const fail=(message:string,status=400)=>res.status(status).json({error:message});
+  if(parts[0]==='purchase-orders'){await servePurchaseOrders(db,wid,manager,req,res,parts);return}
   const datasetAllowed=async(id:string)=>id==='uci-retail-ii'||id===reorderDatasetId||Boolean(check(await db.from(prefix+'datasets').select('id').eq('id',id).eq('workspace_id',wid).maybeSingle()));
   if(p==='bootstrap'&&method==='GET'){
    const [workspaces,team,datasets]=await Promise.all([

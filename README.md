@@ -54,6 +54,14 @@ Sign in to the [Meridian workspace](https://meridian-retail-intelligence.onrende
 
 The [public planner](https://meridian-retail-intelligence.onrender.com/reorder) supports CSV upload, review and export without an account. Use **Workspace** to sign in and save tasks.
 
+### Track purchase orders and receipts
+
+Each workspace represents one store. Managers can turn approved quantities into an order for one supplier, with an expected delivery date. Mark the draft **Ordered** after placing it. Record receipts against individual SKUs, including partial deliveries. Meridian keeps a receipt history and derives outstanding quantities from it.
+
+To try the whole flow, sign in as a manager and open **Reorder planner**. Choose **Try sample data**, review **KETTLE-01**, and approve 42 units. Choose **Create purchase order** and keep the sample supplier and delivery date. Mark it as ordered, record a receipt for 18 units, then choose **Replan with this sample order**. The starting 12 on hand and 8 incoming become 30 on hand and 32 incoming. The 24 units still due from the purchase order make up the difference in incoming stock. Record the remaining 24 to complete the order. Each sample replan uses the frozen CSVs and the selected sample order.
+
+For real data, upload a new end-of-day snapshot with received stock already in `on_hand`. Choose **Include tracked purchase orders** and put only incoming units tracked outside Meridian in `incoming_units`. The planner adds confirmed outstanding units due within each SKU's lead time as of the snapshot. Drafts and sample orders are excluded.
+
 ### Deployment
 
 The production Render web service builds from `main` with `pnpm run build` and starts with `node dist-server/index.js`. It uses the existing Supabase URL and publishable key. Set up the database using the instructions below. The [redirect Blueprint](render.yaml) keeps old planner and workspace bookmarks pointed at the production site.
@@ -115,7 +123,7 @@ The app opens at http://localhost:3000. For frontend HMR, run `pnpm run dev` in 
 
 ## Supabase setup
 
-For a new project, apply [the Meridian schema](supabase/schema.sql) once. It defines the workspace tables, membership policies, private upload bucket and action-history triggers.
+For a new project, apply [the Meridian schema](supabase/schema.sql) once. Apply [the purchase order migration](supabase/purchase-orders.sql) on new and existing projects before deploying the purchase order feature.
 
 Only the project URL and publishable key are needed. The API verifies each bearer token with `auth.getUser` and queries Supabase as that user; no service-role key is used. RLS independently protects workspace records and files. New members are linked by a confirmed email address. User metadata is used for display names, never role authorization.
 
@@ -132,6 +140,8 @@ Connect the GitHub repository to Render. One Node web service serves both the fr
 - Health endpoint: `/api/health`
 
 Free Render instances can sleep when idle, share a workspace-level monthly free-hour allowance and take time to wake. Supabase persists users, actions, saved views and uploads across Render restarts. Hosted data is independent of any laptop.
+
+To keep the Render backend warm, apply [the Supabase keepalive schedule](supabase/meridian-keepalive.sql) in the project SQL editor. It calls the original site's public health endpoint every 10 minutes. Check the job in **Integrations → Cron** and check `net._http_response` for its HTTP responses. For a 31-day month, continuously running one free service can use about 744 of the Render workspace's 750 free hours. To disable the schedule, run `select cron.unschedule('meridian-health-check');`. [Render's free usage limits](https://render.com/docs/free#monthly-usage-limits)
 
 ## Verification
 
