@@ -1,12 +1,12 @@
 'use client';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {LayoutDashboard,Users,ShoppingBag,ChartNoAxesCombined,Database,KanbanSquare,ArrowUpRight,ArrowRight,ChevronDown,ChevronRight,Search,Plus,Download,Info,Settings2,Menu,PackagePlus,PackageCheck,BookOpen,LoaderCircle,CheckCircle2,MessageSquare,Trash2,LogOut,Upload,FileSpreadsheet,X} from 'lucide-react';
+import {LayoutDashboard,Users,ShoppingBag,ChartNoAxesCombined,Database,KanbanSquare,ArrowUpRight,ArrowRight,Plus,Download,Info,PackagePlus,PackageCheck,LoaderCircle,CheckCircle2,MessageSquare,Trash2,LogOut,Upload,FileSpreadsheet,X} from 'lucide-react';
 import {Action,RetailReport,downloadCSV,money,num} from '@/lib/retail';
 import {detectMapping,parseCSV} from '@/lib/import-analysis';
 import {findSample} from '@/lib/sample-data';
 import {RetailContext} from '@/lib/retail-context';
 import {Badge,Dialog,Empty,Logo,titleCase} from '@/components/retail/ui';
-import ThemeControl from '@/components/retail/theme-control';
+import {compactWorkspace,WorkspaceHeader,WorkspaceMobileNavigation,WorkspaceSidebar} from '@/components/retail/workspace-navigation';
 import AuthScreen from '@/components/retail/auth-screen';
 import {authHeaders,signOut} from '@/lib/auth';
 import OverviewPage from '@/components/retail/overview';
@@ -22,8 +22,9 @@ import Glossary from '@/components/retail/glossary';
 import type {PurchaseOrder} from '@/lib/purchase-orders';
 import {reorderDatasetId,type reorderAction} from '@/lib/reorder-action';
 import './workspace-operations.css';
+import './workspace-shell.css';
 
-const pages=[{name:'Overview',icon:LayoutDashboard,description:'A clearer view of your business, from the details up.'},
+const pages=[{name:'Overview',icon:LayoutDashboard,description:'Check what needs attention, then review how your store is performing.'},
  {name:'Customers',icon:Users,description:'Understand the people behind the purchases.'},{name:'Market baskets',icon:ShoppingBag,description:'Find the products your customers bring together.'},
  {name:'Forecasts',icon:ChartNoAxesCombined,description:'Plan ahead with forecasts you can evaluate.'},{name:'Business impact',icon:ChartNoAxesCombined,description:'Evaluate the evidence and test the economics of a decision.'},{name:'Action board',icon:KanbanSquare,description:'Turn a useful insight into your team’s next move.'},
  {name:'Data studio',icon:Database,description:'Know where your numbers come from.'},
@@ -57,6 +58,12 @@ export default function App(){
  const [method,setMethod]=useState(false),[settings,setSettings]=useState(false),[productDetail,setProductDetail]=useState(''),[importOpen,setImportOpen]=useState(false),[importFile,setImportFile]=useState<any>(null),[mapping,setMapping]=useState<Record<string,string>>({}),[currency,setCurrency]=useState('GBP'),[importName,setImportName]=useState('');
  const [customerTarget,setCustomerTarget]=useState<{id:string}|null>(null);
  const [teamEmail,setTeamEmail]=useState(''),[teamRole,setTeamRole]=useState('analyst');const inputRef=useRef<HTMLInputElement>(null),searchRef=useRef<HTMLInputElement>(null),toastTimer=useRef<any>(null);
+ const navigationTrigger=useRef<HTMLButtonElement>(null),mainRef=useRef<HTMLElement>(null);
+ const openNavigation=(trigger:HTMLButtonElement)=>{navigationTrigger.current=trigger;setMenu(true)};
+ const closeNavigation=(restoreFocus=true)=>{
+  setMenu(false);
+  if(restoreFocus&&menu)requestAnimationFrame(()=>navigationTrigger.current?.focus());
+ };
  const notice=(s:string)=>{setToast(s);clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToast(''),5000)};
  const api=async(path:string,options:RequestInit={}):Promise<any>=>{const response=await fetch('/api/'+path,{...options,headers:{'Content-Type':'application/json',...await authHeaders(),...(workspaceId?{'x-workspace-id':workspaceId}:{}),...options.headers}});const value:any=await response.json();if(!response.ok){if(response.status===401)setSignedOut(true);throw new Error(value.error||'Request failed.')}return value};
  const logout=async()=>{setBusy(true);try{await signOut()}catch(e){notice((e as Error).message);setBusy(false)}};
@@ -86,7 +93,22 @@ export default function App(){
   api('bootstrap').then(data=>{if(active)setBootstrap(data)}).catch(e=>{if(active)notice(e.message)});
   return()=>{active=false};
  },[workspaceId]);
- useEffect(()=>{const listener=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();searchRef.current?.focus()}};document.addEventListener('keydown',listener);return()=>document.removeEventListener('keydown',listener)},[]);
+ useEffect(()=>{
+  const media=window.matchMedia(compactWorkspace);
+  const onResize=()=>{if(!media.matches)setMenu(false)};
+  media.addEventListener('change',onResize);
+  return()=>media.removeEventListener('change',onResize);
+ },[]);
+ useEffect(()=>{
+  const focusSearch=(event:KeyboardEvent)=>{
+   if(!menu&&(event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'&&searchRef.current&&!document.querySelector('[aria-modal="true"]')){
+    event.preventDefault();
+    searchRef.current.focus();
+   }
+  };
+  document.addEventListener('keydown',focusSearch);
+  return()=>document.removeEventListener('keydown',focusSearch);
+ },[menu]);
  const go=(next:string,source=boardSource)=>{
   const url=new URL(window.location.href);
   url.searchParams.delete('source');
@@ -104,9 +126,12 @@ export default function App(){
   if(url.href!==window.location.href)window.history.replaceState(null,'',url);
   setPage(next);
   if(next!=='Customers')setCustomerTarget(null);
-  setMenu(false);
+  closeNavigation(false);
   setQuery('');
-  window.scrollTo({top:0,behavior:'smooth'});
+  requestAnimationFrame(()=>{
+   if (!document.querySelector('[aria-modal="true"]')) mainRef.current?.focus({preventScroll:true});
+   window.scrollTo({top:0,behavior:'instant'});
+  });
  };
  const openOrders=(id?:string,receipt=false)=>{
   go('Purchase Orders');
@@ -159,16 +184,27 @@ export default function App(){
  };
  const openBoard=()=>go('Action board',reorderDatasetId);
  if(signedOut)return <AuthScreen/>;
- return <div className="app-shell">{menu&&<div className="nav-scrim" onClick={()=>setMenu(false)}/>}
- <aside id="primary-sidebar" aria-label="Primary navigation" tabIndex={0} className={'sidebar '+(menu?'open':'')}><div className="sidebar-brand"><Logo/></div><button className="workspace-switch" onClick={()=>setSettings(true)}><span className="workspace-icon"><ShoppingBag size={17}/></span><span><strong>{workspaceName}</strong><small>{bootstrap?.role==='analyst'?'Analyst':'Manager'} workspace</small></span><ChevronDown size={14}/></button>{navGroups.map(group=><div className="navigation-group" key={group.label}>
-  <div className="nav-caption">{group.label}</div>
-  <nav aria-label={group.label}>{group.pages.map(item=><button key={item.name} className={'nav-item '+(page===item.name?'active':'')} aria-current={page===item.name?'page':undefined} onClick={()=>go(item.name)}>
-   <item.icon size={18}/><span>{item.name}</span>{page===item.name&&<span className="nav-active-dot"/>}
-   {item.name==='Action board'&&workspaceActions.some(a=>a.status!=='Done')&&<span className="nav-count">{workspaceActions.filter(a=>a.status!=='Done').length}</span>}
-  </button>)}</nav>
- </div>)}<div className="sidebar-bottom"><button className="glossary-trigger nav-item" onClick={()=>setGlossary(true)}><BookOpen size={18}/><span>Glossary</span></button><button className="profile" onClick={()=>setSettings(true)}><span className="avatar">{bootstrap?.user?.name?.slice(0,1).toUpperCase()||'M'}</span><span><strong>{bootstrap?.user?.name?.split('@')[0]||'Your workspace'}</strong><small>{bootstrap?.role==='analyst'?'Analyst':'Workspace manager'}</small></span><Settings2 size={16}/></button></div></aside>
- <div className="main-shell"><header className="topbar"><div className="breadcrumb"><button className="icon-button mobile-menu" aria-label="Open navigation" aria-expanded={menu} aria-controls="primary-sidebar" onClick={()=>setMenu(true)}><Menu size={20}/></button><span>Workspace</span><ChevronRight size={13}/><strong>{page}</strong></div><div className="global-search"><Search size={16}/><input ref={searchRef} aria-label="Search products and customers" placeholder="Search products, customers…" value={query} onChange={e=>setQuery(e.target.value)}/><kbd>⌘ K</kbd>{query.length>=2&&<div className="search-popover">{searchResults.length?searchResults.map((r,i)=><button key={i} onClick={()=>{if(r.type==='Product')setProductDetail(r.item);else{go('Customers');setCustomerTarget({id:r.item})}setQuery('')}}><span className="search-type">{r.type}</span><strong>{r.title}</strong><small>{r.subtitle}</small></button>):<p>No products or customers found.</p>}</div>}</div><ThemeControl/><button className="button header-signout" aria-label="Sign out" disabled={busy} onClick={logout}><LogOut size={15}/><span>Sign out</span></button><button className="top-help" onClick={()=>setGlossary(true)} aria-label="Open glossary"><BookOpen size={18}/></button><span className="avatar small">{bootstrap?.user?.name?.slice(0,1).toUpperCase()||'M'}</span></header>
- <main>{!isPlanner&&<><div className="page-heading"><div><div className="eyebrow">{page==='Overview'?'YOUR BUSINESS AT A GLANCE':page==='Action board'?'FROM INSIGHT TO ACTION':'RETAIL INTELLIGENCE'}</div><h1>{page==='Overview'?'Retail overview':page}</h1><p>{pages.find(p=>p.name===page)?.description}</p></div><div className="heading-actions">{orderPage?<button className="button primary" onClick={()=>go('Reorder planner')}><PackagePlus size={17}/>Plan a reorder</button>:<><button className="button" onClick={exportReport} disabled={!report}><Download size={15}/>Export report</button><button className="button primary" onClick={()=>page==='Data studio'?inputRef.current?.click():page==='Action board'&&boardSource===reorderDatasetId?go('Reorder planner'):draft()} disabled={!report||(page==='Data studio'&&bootstrap?.role!=='manager')}><Plus size={17}/>{page==='Data studio'?'Import data':page==='Action board'&&boardSource===reorderDatasetId?'Plan a reorder':'New action'}</button></>}</div></div>
+ const openWorkspaceDialog=(open:()=>void)=>{
+  if(!menu){open();return}
+  closeNavigation(false);
+  requestAnimationFrame(()=>{navigationTrigger.current?.focus();open()});
+ };
+ const openSettings=()=>openWorkspaceDialog(()=>setSettings(true));
+ const openGlossary=()=>openWorkspaceDialog(()=>setGlossary(true));
+ const account=bootstrap?.user?.name||'Your account';
+ return <div className="app-shell workspace-shell">
+ <a className="workspace-skip" href="#workspace-main" inert={menu}>Skip to content</a>
+ <WorkspaceSidebar page={page} go={go} open={menu} close={()=>closeNavigation()} groups={navGroups}
+  workspaceName={workspaceName} role={bootstrap?.role} actionCount={workspaceActions.filter(action=>action.status!=='Done').length}
+  settings={openSettings} glossary={openGlossary}/>
+ <div className="main-shell" inert={menu}>
+ <WorkspaceHeader page={page} open={menu} openNavigation={openNavigation} searchRef={searchRef} query={query} setQuery={setQuery}
+  results={searchResults} chooseResult={result=>{
+   if(result.type==='Product')setProductDetail(result.item);
+   else{go('Customers');setCustomerTarget({id:result.item})}
+   setQuery('');
+  }} account={account} role={bootstrap?.role} settings={openSettings} glossary={openGlossary} logout={logout} busy={busy}/>
+ <main id="workspace-main" className={page==='Overview'?'workspace-overview':undefined} tabIndex={-1} ref={mainRef}>{!isPlanner&&<><div className="page-heading"><div>{page!=='Overview'&&<div className="eyebrow">{page==='Action board'?'FROM INSIGHT TO ACTION':'RETAIL INTELLIGENCE'}</div>}<h1>{page==='Overview'?'Retail overview':page}</h1><p>{pages.find(p=>p.name===page)?.description}</p></div><div className="heading-actions">{orderPage?<button className="button primary" onClick={()=>go('Reorder planner')}><PackagePlus size={17}/>Plan a reorder</button>:<><button className="button" onClick={exportReport} disabled={!report}><Download size={15}/>Export report</button><button className="button primary" onClick={()=>page==='Data studio'?inputRef.current?.click():page==='Action board'&&boardSource===reorderDatasetId?go('Reorder planner'):draft()} disabled={!report||(page==='Data studio'&&bootstrap?.role!=='manager')}><Plus size={17}/>{page==='Data studio'?'Import data':page==='Action board'&&boardSource===reorderDatasetId?'Plan a reorder':'New action'}</button></>}</div></div>
  {page==='Overview'&&workspaceId&&<NeedsAttention orders={orders} loading={ordersLoading} error={ordersError} manager={purchaseApi.manager} openOrders={openOrders} openReceipt={id=>openOrders(id,true)} openPlanner={()=>go('Reorder planner')}/>}
  {!orderPage&&<div className="dataset-bar"><div className="dataset-select"><span className="dataset-symbol"><Database size={15}/></span><select aria-label="Dataset" value={datasetId} onChange={e=>setDatasetId(e.target.value)}>{(bootstrap?.datasets||[{id:'uci-retail-ii',name:'Online Retail II'}]).map((d:any)=><option key={d.id} value={d.id}>{d.name}</option>)}</select><Badge tone="amber">Historical dataset</Badge>{bootstrap?.role==='manager'&&<button className="text-button add-data-shortcut" onClick={()=>inputRef.current?.click()}><Plus size={13}/>Add data</button>}</div><div className="data-provenance"><span className="status-dot"/>{report?`${num(report.meta.acceptedRows)} purchase line items`:'Loading workspace'}<span className="divider"/>{report?`${report.meta.from.slice(0,4)}–${report.meta.to.slice(0,4)}`:'2009–2011'}<button className="icon-button" aria-label="Dataset information" onClick={()=>go('Data studio')}><Info size={14}/></button></div></div>}</>}
  {loading&&(!orderPage||!workspaceId)&&<div className="loading"><LoaderCircle size={28} className="spin"/><h3>Preparing your workspace</h3><p>Loading the transaction study and its analyses.</p></div>}
@@ -183,7 +219,9 @@ export default function App(){
   openPlanner={()=>go('Reorder planner')} target={orderTarget} clearTarget={clearOrderTarget}/>}
  {page==='Action board'&&actionLoadError&&<p role="alert" className="negative">Could not load workspace actions. {actionLoadError}</p>}
  {!isPlanner&&!orderPage&&!loading&&report&&<RetailContext.Provider value={{report,datasetId,role:bootstrap?.role,members:bootstrap?.members||[],actions:activeActions,api,notice,go,draft,inspectProduct:setProductDetail,exportRows,refreshActions,openAction,updateAction,openImport:()=>inputRef.current?.click(),openSample,refreshWorkspace,selectDataset:setDatasetId}}><div key={datasetId+'-'+page}>{page==='Overview'?<OverviewPage/>:page==='Customers'?<CustomersPage target={customerTarget}/>:page==='Market baskets'?<BasketsPage/>:page==='Forecasts'?<ForecastsPage/>:page==='Business impact'?<BusinessImpact/>:page==='Action board'?<ActionsPage reorderOnly={boardSource===reorderDatasetId} onSource={source=>go('Action board',source)}/>:<DataPage/>}</div></RetailContext.Provider>}
- <footer className="app-footer"><Logo/><span>Clarity from every transaction.</span><button onClick={()=>setMethod(true)}>Data & methodology <ArrowUpRight size={12}/></button></footer></main></div>
+ <footer className="app-footer"><Logo/><span>Clarity from every transaction.</span><button onClick={()=>setMethod(true)}>Data & methodology <ArrowUpRight size={12}/></button></footer></main>
+ <WorkspaceMobileNavigation page={page} go={go} open={menu} openNavigation={openNavigation}/>
+ </div>
  <input ref={inputRef} type="file" accept=".csv,text/csv" hidden aria-label="Upload transactions CSV" onChange={e=>{if(e.target.files?.[0])chooseFile(e.target.files[0]);e.target.value=''}}/>
  {toast&&<div className="toast" role="status"><CheckCircle2 size={17}/>{toast}<button aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={14}/></button></div>}
  {actionDraft&&<Dialog title="Make your next move" subtitle="Create an action with the evidence behind it." onClose={()=>setActionDraft(null)}><form onSubmit={createAction} className="form"><label>Action title<input autoFocus required maxLength={160} placeholder="e.g. Review the strongest product bundle" value={actionDraft.title} onChange={e=>setActionDraft({...actionDraft,title:e.target.value})}/></label><label>Description<textarea rows={3} value={actionDraft.description} onChange={e=>setActionDraft({...actionDraft,description:e.target.value})} placeholder="What should the team investigate or try?"/></label><label>Supporting evidence<textarea rows={3} value={actionDraft.evidence} onChange={e=>setActionDraft({...actionDraft,evidence:e.target.value})} placeholder="Add the metric, source and observation period."/></label><div className="form-grid"><label>Owner<select value={actionDraft.owner} onChange={e=>setActionDraft({...actionDraft,owner:e.target.value})}><option>Unassigned</option>{bootstrap?.members?.map((m:any)=><option key={m.id}>{m.name}</option>)}</select></label><label>Priority<select value={actionDraft.priority} onChange={e=>setActionDraft({...actionDraft,priority:e.target.value})}>{['High','Medium','Low'].map(p=><option key={p}>{p}</option>)}</select></label><label>Due date<input type="date" value={actionDraft.dueDate} onChange={e=>setActionDraft({...actionDraft,dueDate:e.target.value})}/></label></div><div className="modal-actions"><button type="button" className="button" onClick={()=>setActionDraft(null)}>Cancel</button><button className="button primary" disabled={busy}>{busy?<LoaderCircle size={15} className="spin"/>:<Plus size={15}/>}Create action</button></div></form></Dialog>}

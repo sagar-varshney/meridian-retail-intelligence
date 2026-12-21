@@ -8,6 +8,12 @@ Create an account or sign in with your email and password. The free Render servi
 
 An independent React/TypeScript application with a Node/Express API. Render hosts the application; Supabase provides email/password authentication, Postgres and private upload storage. There is no ChatGPT, Sites, Cloudflare Worker, D1 or R2 runtime dependency.
 
+## Workspace navigation
+
+**Overview** shows deliveries that need attention, followed by sales metrics, filters and saved views. On phones, use the bottom bar for **Overview**, **Reorder** and **Orders**. Open **More** for the full workspace navigation.
+
+Use the account menu in the header to change the appearance, open workspace settings, find the glossary or sign out. The appearance setting offers **System**, **Light** and **Dark**. Press **Ctrl+K** or **⌘K** to search products and customers.
+
 ## Reorder planner
 
 Run `pnpm install --frozen-lockfile` and `pnpm dev`, then open [the local reorder planner](http://127.0.0.1:5180/reorder). This route runs in the browser and opens without signing in or configuring Supabase.

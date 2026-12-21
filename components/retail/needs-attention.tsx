@@ -50,9 +50,9 @@ export default function NeedsAttention({orders, loading, error, manager, openOrd
       <div className="attention-stock">
         <PackagePlus size={21} aria-hidden="true"/>
         <div><h3>Stock planning</h3>
-          <p>{snapshot ? `Latest stock count used on an order: ${deliveryDate(snapshot)}.` : 'Upload a stock count to get reorder suggestions.'}</p>
+          <p>{snapshot ? `Stock count used for orders · ${deliveryDate(snapshot)}` : 'Upload a stock count to get reorder suggestions.'}</p>
         </div>
-        <button className="button" onClick={openPlanner}>Open reorder planner <ArrowRight size={15}/></button>
+        <button className="text-button" onClick={openPlanner}>Open reorder planner <ArrowRight size={15}/></button>
       </div>
     </div>
   </section>;
