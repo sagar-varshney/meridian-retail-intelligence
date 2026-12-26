@@ -38,6 +38,16 @@ The sales CSV takes `date,sku,units_sold`, with one total per SKU per calendar d
 
 The planner uses a daily review for supplier lead times of exactly 3, 7 or 14 days. The demand estimates and buffers are 14 days of sales plus a 7-day buffer for a 3-day lead time, a 50/50 blend of the last 7 and 21 days plus a 9-day buffer for a 7-day lead time, and 14 days of sales plus a 9-day buffer for a 14-day lead time. Other lead times use the weekly baseline with the last 7 days of sales and a 3-day buffer. The planner subtracts on-hand and incoming units from the target and rounds the shortfall up to a full pack. Incomplete histories are flagged before generating a recommendation.
 
+### Save a stock count for later
+
+In the signed-in Reorder Planner, generate recommendations from the paired sales and inventory CSVs. Under **Saved inventory snapshots**, confirm how the store files were prepared, then select **Save inventory snapshot**. The original CSVs are retained as a dated, read-only record. Re-saving the same files for the same store or sample type reuses the existing entry. Workspace managers can save counts, and members can reopen them.
+
+Use an end-of-day count. Put receipts from that date and earlier in `on_hand`. Include only supplier orders tracked outside Meridian in `incoming_units`. When you run a saved snapshot, choose a planning date on or after the count. Meridian adds recorded receipts strictly after the count and through the planning date. Orders placed by that date contribute only their remaining units, and only when due by the lead-time horizon. Overdue open units are included in that horizon. A newer count that includes a receipt keeps it in `on_hand` once. The plan uses sales through the count, so recent sales and other stock changes need a new count for an accurate current position.
+
+To practise, upload both sample CSVs, generate recommendations, and save the sample snapshot. Create an order for 42 kettles, place it, and record a partial receipt of 18. Reopen the October 28 count from **Saved inventory snapshots**, choose the sample order, and set the planning date to the receipt date. This shows 30 on hand and 32 incoming, including the 24 units still due plus eight from the original CSV. A newer sample count can be saved using **Save as sample data for practice**. Sample snapshots only use the sample order you select, and store snapshots use store orders.
+
+Apply [the additive snapshot migration](supabase/inventory-snapshots.sql) after the workspace schema before deploying the feature. It creates a private, workspace-scoped table and leaves current records intact. The existing upload and public planner flows also work on deployments that have yet to apply it.
+
 ### Inventory backtest
 
 Load the sample inputs and choose **Compare reorder policies → Run sample backtest**, or supply your own replay demand CSV in the daily sales format. The replay starts the day after the snapshot. It requires 7–365 days with explicit zero-demand rows and complete coverage for each scored SKU. The synthetic sample includes 42 replay days. [Download sample replay](public/data/reorder/meridian-sample-replay.csv)

@@ -4,6 +4,8 @@ import {buildReorderPlan, demandWindowLabel, historyDays, inventoryColumns, orde
 import {downloadCSV, num} from '@/lib/retail';
 import {reorderAction, type ReviewableReorder} from '@/lib/reorder-action';
 import {deliveryDate, purchaseStockAdjustments, type PurchaseDraft, type PurchaseOrder} from '@/lib/purchase-orders';
+import {planFromSnapshot, type InventorySnapshot} from '@/lib/inventory-snapshots';
+import SavedInventory, {type SnapshotApi} from './saved-inventory';
 import {Badge, Dialog, Logo, Pager} from './ui';
 import InventoryBacktestPanel from './inventory-backtest';
 import RetailInventoryCase from './retail-inventory-case';
@@ -99,9 +101,10 @@ function QuantityReview({row, priorQuantity, save, close}: {
   </Dialog>;
 }
 
-export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpenOrders, replanOrder, onReplanStarted}: {
+export default function ReorderPlanner({board, purchasing, snapshots, onOrderCreated, onOpenOrders, replanOrder, onReplanStarted}: {
   board?: ReorderBoard;
   purchasing?: PurchaseOrderApi;
+  snapshots?: SnapshotApi;
   onOrderCreated?: (order: PurchaseOrder) => void;
   onOpenOrders?: () => void;
   replanOrder?: PurchaseOrder | null;
@@ -129,6 +132,9 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
   const [sampleOrderId, setSampleOrderId] = useState<string>();
   const [useOpenOrders, setUseOpenOrders] = useState(false);
   const [orderContext, setOrderContext] = useState('');
+  const [savedRun, setSavedRun] = useState<{snapshot: InventorySnapshot; date: string; sampleOrder?: string}>();
+  const [inputVersion, setInputVersion] = useState(0);
+  const [snapshotWorking, setSnapshotWorking] = useState(false);
 
   function clearPlan() {
     setPlan(null);
@@ -146,6 +152,8 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
     if (!file) return;
+    setSavedRun(undefined);
+    setInputVersion(value => value + 1);
     setIsSample(false);
     setSampleOrderId(undefined);
     setBusy(true);
@@ -165,13 +173,11 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
     }
   }
 
-  function calculate(sales: CsvFile, inventory: CsvFile, openOrders?: PurchaseOrder[], sampleOrder?: PurchaseOrder) {
-    const result = buildReorderPlan(sales.content, inventory.content,
-      openOrders ? purchaseStockAdjustments(openOrders, sampleOrder?.id) : undefined);
+  function publishPlan(result: ReorderPlan, context = '') {
     clearPlan();
     setPlan(result);
     setPlanVersion(previous => previous + 1);
-    setOrderContext(sampleOrder ? `Includes sample order #${sampleOrder.id.slice(0, 8)}` : openOrders ? 'Includes outstanding purchase orders due within each SKU’s lead time' : '');
+    setOrderContext(context);
     setNotice(`Recommendations calculated for ${num(result.rows.length)} SKUs.`);
     requestAnimationFrame(() => {
       resultsHeading.current?.focus({preventScroll: true});
@@ -179,12 +185,36 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
     });
   }
 
+  function calculate(sales: CsvFile, inventory: CsvFile, openOrders?: PurchaseOrder[], sampleOrder?: PurchaseOrder) {
+    const result = buildReorderPlan(sales.content, inventory.content,
+      openOrders ? purchaseStockAdjustments(openOrders, sampleOrder?.id) : undefined);
+    publishPlan(result, sampleOrder ? `Includes sample order #${sampleOrder.id.slice(0, 8)}`
+      : openOrders ? 'Includes outstanding purchase orders due within each SKU’s lead time' : '');
+  }
+
+  function runSaved(snapshot: InventorySnapshot, orders: PurchaseOrder[], date: string, sampleOrder?: string) {
+    const result = planFromSnapshot(snapshot, orders, date, sampleOrder);
+    const context = `Saved ${snapshot.sample ? 'sample ' : ''}snapshot · Stock estimated for ${deliveryDate(date)}`
+      + (sampleOrder ? ` · Sample order #${sampleOrder.slice(0, 8)}` : '');
+    setUploads({sales: {name: 'Saved sales CSV', content: snapshot.sales}, inventory: {name: 'Saved inventory CSV', content: snapshot.inventory}});
+    setError('');
+    setFileErrors({});
+    setSavedRun({snapshot, date, sampleOrder});
+    setIsSample(snapshot.sample);
+    setSampleOrderId(sampleOrder);
+    publishPlan(result, context);
+  }
+
   async function generate(event: FormEvent) {
     event.preventDefault();
-    if (!uploads.sales || !uploads.inventory) return;
+    if (!uploads.sales || !uploads.inventory || snapshotWorking) return;
     setError('');
     setBusy(true);
     try {
+      if (savedRun && purchasing) {
+        runSaved(savedRun.snapshot, await purchasing.list(), savedRun.date, savedRun.sampleOrder);
+        return;
+      }
       const sample = isSample || await uploadedSample(uploads.sales, uploads.inventory);
       const incoming = purchasing && (sampleOrderId || (useOpenOrders && !sample)) ? await purchasing.list() : undefined;
       const sampleOrder = sampleOrderId ? incoming?.find(order => order.id === sampleOrderId) : undefined;
@@ -205,6 +235,8 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
     try {
       const [sales, inventory] = await Promise.all(fileKinds.map(loadSampleFile));
       calculate(sales, inventory, order ? [order] : undefined, order);
+      setSavedRun(undefined);
+      setInputVersion(value => value + 1);
       setIsSample(true);
       setSampleOrderId(order?.id);
       setFileErrors({});
@@ -287,7 +319,7 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
           <h1>Reorder planner</h1>
           <p>Use one store’s daily sales and stock levels to decide what to order.</p>
         </div>
-        <button className="button" disabled={busy || savingSku !== null} onClick={() => loadSample()}>
+        <button className="button" disabled={busy || snapshotWorking || savingSku !== null} onClick={() => loadSample()}>
           <FileSpreadsheet size={17}/>Try sample data
         </button>
       </div>
@@ -304,7 +336,7 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
               <label className="reorder-file-picker">
                 <strong>{files[kind].label}</strong>
                 <input aria-label={files[kind].label} aria-describedby={fileErrors[kind] ? `reorder-${kind}-error` : undefined}
-                  aria-invalid={Boolean(fileErrors[kind])} type="file" accept=".csv,text/csv" disabled={busy || savingSku !== null} onChange={event => chooseFile(kind, event)}/>
+                  aria-invalid={Boolean(fileErrors[kind])} type="file" accept=".csv,text/csv" disabled={busy || snapshotWorking || savingSku !== null} onChange={event => chooseFile(kind, event)}/>
                 <span className="button small-button" aria-hidden="true">Choose {kind} file</span>
               </label>
               {fileErrors[kind] ?
@@ -321,16 +353,20 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
             <p>For 3-, 7- and 14-day supplier lead times, Meridian uses a daily review with a buffer fitted to that lead time. Other lead times use the weekly 7-day-average baseline. Count incoming stock due within the lead time. Meridian subtracts on-hand and incoming stock from the target, then rounds the shortfall up to a full pack.</p>
             <p>Each file supports up to 20,000 rows and 3 MB. Use dates in YYYY-MM-DD format and sales in whole units. For a backtest, load the replay period separately after generating recommendations.</p>
           </details>
-          {purchasing && !isSample && <label className="purchase-include">
+          {purchasing && !isSample && !savedRun && <label className="purchase-include">
             <input type="checkbox" checked={useOpenOrders} onChange={event => setUseOpenOrders(event.target.checked)}/>
             <span>Include tracked purchase orders<small>Use a fresh on-hand snapshot that includes received stock. Put only incoming units tracked outside Meridian in <code>incoming_units</code>.</small></span>
           </label>}
           {error && <p className="reorder-error negative" role="alert">{error}</p>}
-          <button type="submit" className="button primary" disabled={busy || savingSku !== null || !uploads.sales || !uploads.inventory}>
+          <button type="submit" className="button primary" disabled={busy || snapshotWorking || savingSku !== null || !uploads.sales || !uploads.inventory}>
             <PackagePlus size={17}/>Generate recommendations
           </button>
         </form>
       </section>
+      {snapshots && purchasing && <SavedInventory key={inputVersion} api={snapshots} listOrders={purchasing.list}
+        manager={purchasing.manager} busy={busy || savingSku !== null} setWorking={setSnapshotWorking} onSaved={snapshot => setIsSample(snapshot.sample)} run={runSaved}
+        input={plan && !savedRun && !sampleOrderId && uploads.sales && uploads.inventory
+          ? {sales: uploads.sales.content, inventory: uploads.inventory.content, sample: isSample} : undefined}/>}
       <div className="reorder-status" role="status">{notice}</div>
       {plan && <section className="panel reorder-panel recommendation-panel" aria-labelledby="reorder-results">
         <div className="panel-heading">
@@ -394,11 +430,12 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
           </div>
           {boardError && <p className="reorder-error negative" role="alert">{boardError}</p>}
           <div className="reorder-result-actions">
-            {purchasing?.manager && !sampleOrderId && <button className="button primary" disabled={!reviewed.length || reviewed.length > 100 || busy || savingSku !== null} onClick={() => setNewOrder(true)}>Create purchase order</button>}
+            {purchasing?.manager && !sampleOrderId && <button className="button primary" disabled={!reviewed.length || reviewed.length > 100 || busy || snapshotWorking || savingSku !== null} onClick={() => setNewOrder(true)}>Create purchase order</button>}
             <button className="button" disabled={!reviewed.length} onClick={exportOrder}><Download size={16}/>Export order draft</button>
           </div>
         </div>
         <div className="recommendation-links">
+          {snapshots && !savedRun && !sampleOrderId && <a className="text-button" href="#saved-stock-counts">Save this stock count</a>}
           {!orderContext && <a className="text-button" href="#inventory-backtest-heading">Compare reorder policies</a>}
           {board && <button className="text-button" disabled={savingSku !== null} onClick={board.open}>Open Action Board</button>}
           {onOpenOrders && <button className="text-button" onClick={onOpenOrders}>View purchase orders</button>}
@@ -409,7 +446,7 @@ export default function ReorderPlanner({board, purchasing, onOrderCreated, onOpe
         sample={plan.asOf===sampleSnapshot && uploads.sales.name===files.sales.sample && uploads.inventory?.name===files.inventory.sample}/>}
       <RetailInventoryCase/>
     </div>
-    {newOrder && plan && <PurchaseOrderDraft snapshotDate={plan.asOf} sample={isSample} close={() => setNewOrder(false)} create={createPurchaseOrder}
+    {newOrder && plan && <PurchaseOrderDraft snapshotDate={savedRun?.date ?? plan.asOf} sample={isSample} close={() => setNewOrder(false)} create={createPurchaseOrder}
       lines={reviewed.map(({row, quantity}) => ({sku: row.sku, product: row.product, packSize: row.packSize, quantity}))}/>}
     {selected && <QuantityReview row={selected} priorQuantity={reviews.get(selected.sku)} close={() => setSelected(null)}
       save={({sku, quantity}) => {

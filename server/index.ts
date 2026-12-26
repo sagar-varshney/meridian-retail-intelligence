@@ -4,6 +4,7 @@ import {createClient} from '@supabase/supabase-js';
 import {analyseCSV} from '../lib/import-analysis';
 import {reorderDatasetId} from '../lib/reorder-action';
 import {servePurchaseOrders} from './purchase-orders';
+import {serveInventorySnapshots} from './inventory-snapshots';
 
 const app=express();app.set('trust proxy',1);app.disable('x-powered-by');
 const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY;
@@ -17,7 +18,11 @@ const check=(r:{data:any;error:any})=>{if(r.error)throw r.error;return r.data};
 app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('X-Frame-Options','DENY');next()});
 app.get('/api/health',(_req,res)=>res.json({status:'ok',hosting:'Render',database:'Supabase'}));
 app.get('/api/config',(_req,res)=>res.json({url,key}));
-app.use('/api',express.json({limit:'4mb'}));
+const parseBody = express.json({limit:'4mb'});
+app.use('/api',(req,res,next)=>{
+ if(req.path==='/inventory-snapshots')next();
+ else parseBody(req,res,next);
+});
 app.use('/api',async(req,res)=>{
  try{
   const token=req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];if(!token){res.status(401).json({error:'Sign in to access your workspace.'});return}
@@ -34,6 +39,7 @@ app.use('/api',async(req,res)=>{
   const member=memberships.find(m=>m.workspace_id===wid);if(!member){res.status(403).json({error:'You are not a member of this workspace.'});return}
   const manager=member.role==='manager',parts=req.path.slice(1).split('/'),p=parts.join('/'),method=req.method,v=req.body||{};
   const fail=(message:string,status=400)=>res.status(status).json({error:message});
+  if(parts[0]==='inventory-snapshots'){await serveInventorySnapshots(db,wid,user.id,manager,req,res,parts);return}
   if(parts[0]==='purchase-orders'){await servePurchaseOrders(db,wid,manager,req,res,parts);return}
   const datasetAllowed=async(id:string)=>id==='uci-retail-ii'||id===reorderDatasetId||Boolean(check(await db.from(prefix+'datasets').select('id').eq('id',id).eq('workspace_id',wid).maybeSingle()));
   if(p==='bootstrap'&&method==='GET'){

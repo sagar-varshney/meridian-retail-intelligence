@@ -571,3 +571,74 @@
     justify-content: center;
   }
 }
+
+.saved-inventory {
+  scroll-margin-top: 8.25rem;
+}
+
+.saved-inventory .panel-heading h2,
+.snapshot-note {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.saved-inventory .panel-heading h2 svg,
+.snapshot-note svg {
+  flex: none;
+  color: var(--workspace-accent);
+}
+
+.snapshot-controls {
+  display: grid;
+  gap: 1rem;
+  padding: 0 var(--inventory-inset) var(--inventory-inset);
+  font-size: .9rem;
+}
+
+.snapshot-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .75rem;
+}
+
+.snapshot-form label:not(.purchase-include) {
+  display: grid;
+  min-width: 0;
+  gap: .25rem;
+  color: var(--workspace-text);
+  font-weight: 650;
+}
+
+.snapshot-form :is(select, input[type="date"]) {
+  width: 100%;
+  min-height: 2.75rem;
+  max-width: 100%;
+  font-size: 1rem;
+}
+
+.snapshot-form .snapshot-note {
+  align-items: flex-start;
+  flex-basis: 100%;
+  color: var(--workspace-secondary);
+  font-size: .875rem;
+}
+
+.snapshot-save {
+  align-items: center;
+  padding: .85rem;
+  border-radius: .6rem;
+  background: var(--workspace-soft);
+}
+
+.snapshot-save .purchase-include {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .snapshot-form label:not(.purchase-include) {
+    width: 100%;
+  }
+}

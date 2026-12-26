@@ -1,5 +1,5 @@
 'use client';
-import React,{useEffect,useMemo,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {LayoutDashboard,Users,ShoppingBag,ChartNoAxesCombined,Database,KanbanSquare,ArrowUpRight,ArrowRight,Plus,Download,Info,PackagePlus,PackageCheck,LoaderCircle,CheckCircle2,MessageSquare,Trash2,LogOut,FileSpreadsheet,X} from 'lucide-react';
 import {Action,RetailReport,downloadCSV,money,num} from '@/lib/retail';
 import {findSample} from '@/lib/sample-data';
@@ -17,6 +17,7 @@ import ActionBoard from '@/components/retail/action-board';
 import DataPage from '@/components/retail/operations';
 import CsvImport,{type ImportRequest,type ImportSample} from '@/components/retail/csv-import';
 import ReorderPlanner from '@/components/retail/reorder-planner';
+import type {SnapshotApi} from '@/components/retail/saved-inventory';
 import {PurchaseOrders,type PurchaseOrderApi} from '@/components/retail/purchase-orders';
 import NeedsAttention from '@/components/retail/needs-attention';
 import Glossary from '@/components/retail/glossary';
@@ -67,7 +68,7 @@ export default function App(){
   if(restoreFocus&&menu)requestAnimationFrame(()=>navigationTrigger.current?.focus());
  };
  const notice=(s:string)=>{setToast(s);clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToast(''),5000)};
- const api=async(path:string,options:RequestInit={}):Promise<any>=>{const response=await fetch('/api/'+path,{...options,headers:{'Content-Type':'application/json',...await authHeaders(),...(workspaceId?{'x-workspace-id':workspaceId}:{}),...options.headers}});const value:any=await response.json();if(!response.ok){if(response.status===401)setSignedOut(true);throw new Error(value.error||'Request failed.')}return value};
+ const api=useCallback(async(path:string,options:RequestInit={}):Promise<any>=>{const response=await fetch('/api/'+path,{...options,headers:{'Content-Type':'application/json',...await authHeaders(),...(workspaceId?{'x-workspace-id':workspaceId}:{}),...options.headers}});const value:any=await response.json();if(!response.ok){if(response.status===401)setSignedOut(true);throw new Error(value.error||'Request failed.')}return value},[workspaceId]);
  const logout=async()=>{setBusy(true);try{await signOut()}catch(e){notice((e as Error).message);setBusy(false)}};
  const refreshWorkspace=async()=>{const data=await api('bootstrap');setBootstrap(data);setWorkspaceId(data.workspaceId);return data};
  const refreshActions=async()=>setActions(await api('actions'));
@@ -198,9 +199,15 @@ export default function App(){
  const orders=orderState.workspace===workspaceId?orderState.orders:[];
  const ordersLoading=Boolean(workspaceId)&&orderState.workspace!==workspaceId;
  const ordersError=orderState.workspace===workspaceId?orderState.error:'';
+ const listPurchaseOrders=useCallback(()=>api('purchase-orders'),[api]);
+ const snapshotApi=useMemo<SnapshotApi>(()=>({
+  list:()=>api('inventory-snapshots'),
+  load:id=>api('inventory-snapshots/'+id),
+  save:input=>api('inventory-snapshots',{method:'POST',body:JSON.stringify(input)}),
+ }),[api]);
  const purchaseApi:PurchaseOrderApi={
   manager:Boolean(workspaceId)&&bootstrap?.workspaceId===workspaceId&&bootstrap.role==='manager',
-  list:()=>api('purchase-orders'),
+  list:listPurchaseOrders,
   create:draft=>api('purchase-orders',{method:'POST',body:JSON.stringify(draft)}),
   place:(id,placedOn)=>api('purchase-orders/'+id+'/place',{method:'POST',body:JSON.stringify({placedOn})}),
   receive:(id,receipt)=>api('purchase-orders/'+id+'/receipt',{method:'POST',body:JSON.stringify(receipt)}),
@@ -238,7 +245,7 @@ export default function App(){
  {loading&&(!orderPage||!workspaceId)&&<div className="loading"><LoaderCircle size={28} className="spin"/><h3>Preparing your workspace</h3><p>Loading the transaction study and its analyses.</p></div>}
  {!loading&&error&&(!orderPage||!workspaceId)&&<Empty title="We couldn’t load the workspace" text={error}><button className="button" onClick={()=>window.location.reload()}>Try again</button></Empty>}
  {isPlanner&&workspaceId&&loadedBoardWorkspace===workspaceId&&<ReorderPlanner key={workspaceId}
-  board={{save:saveReorderAction,open:openBoard}} purchasing={purchaseApi}
+  board={{save:saveReorderAction,open:openBoard}} purchasing={purchaseApi} snapshots={snapshotApi}
   onOrderCreated={order=>{updateOrder(order);openOrders(order.id)}} onOpenOrders={()=>openOrders()}
   replanOrder={replanOrder} onReplanStarted={()=>setReplanOrder(null)}/>}
  {orderPage&&workspaceId&&<PurchaseOrders key={workspaceId} api={purchaseApi} orders={orders}

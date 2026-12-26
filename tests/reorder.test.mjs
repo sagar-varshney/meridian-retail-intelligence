@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {purchaseOrderStatus, purchaseStockAdjustments, sortPurchaseOrders} from '../lib/purchase-orders.ts';
 import {buildReorderPlan, orderDraftColumns, validateReorderInput} from '../lib/reorder.ts';
+import {planFromSnapshot} from '../lib/inventory-snapshots.ts';
 import {reorderAction, reorderDatasetId} from '../lib/reorder-action.ts';
 import {backtestInventory} from '../lib/inventory-backtest.ts';
 import {compareInventoryCosts, retailTuningCosts, runRetailInventoryCase} from '../lib/retail-inventory-case.ts';
@@ -60,6 +61,50 @@ test('real replanning adds only confirmed stock still due at the snapshot within
   assert.deepEqual(adjustments('KETTLE-01', '2026-10-28', '2026-11-02'), {received: 0, incoming: 42});
   assert.deepEqual(adjustments('KETTLE-01', '2026-10-30', '2026-11-04'), {received: 0, incoming: 24});
   assert.deepEqual(adjustments('FILTER-02', '2026-10-30', '2026-11-04'), {received: 0, incoming: 0});
+});
+
+test('saved snapshots add a partial receipt once, including when a new end-of-day count contains it', () => {
+  const snapshot = {id: 'initial', asOf: '2026-10-28', sample: true, sales, inventory};
+  const kettle = plan => plan.rows.find(row => row.sku === 'KETTLE-01');
+  const counts = plan => [kettle(plan).onHand, kettle(plan).incoming, kettle(plan).suggestedUnits];
+  const order = {
+    id: 'sample-order', snapshotDate: snapshot.asOf, sample: true, placedOn: snapshot.asOf, expectedOn: '2026-10-29',
+    lines: [{sku: 'KETTLE-01', quantity: 42}], receipts: [{sku: 'KETTLE-01', units: 18, receivedOn: '2026-10-29'}],
+  };
+  const orders = [order, {...order, id: 'store-order', sample: false}, {...order, id: 'unrelated-sample'}];
+
+  assert.deepEqual(counts(planFromSnapshot(snapshot, orders, snapshot.asOf)), [12, 8, 42]);
+  assert.deepEqual(counts(planFromSnapshot(snapshot, orders, snapshot.asOf, order.id)), [12, 50, 0]);
+  assert.deepEqual(counts(planFromSnapshot(snapshot, orders, '2026-10-29', order.id)), [30, 32, 0]);
+  assert.deepEqual(counts(planFromSnapshot(snapshot, orders, '2026-10-29', order.id)), [30, 32, 0]);
+
+  const newer = {...snapshot, id: 'next-count', asOf: '2026-10-29',
+    inventory: inventory.replaceAll('2026-10-28', '2026-10-29').replace('Kettle,12,8', 'Kettle,30,8'),
+    sales: sales.trimEnd() + '\n2026-10-29,KETTLE-01,4\n',
+  };
+  assert.deepEqual(counts(planFromSnapshot(newer, orders, '2026-10-29', order.id)), [30, 32, 6]);
+  assert.deepEqual(counts(planFromSnapshot({...newer, sample: false}, orders, '2026-10-29')), [30, 32, 6]);
+  assert.throws(() => planFromSnapshot(newer, orders, '2026-10-28'), /on or after/);
+  assert.throws(() => planFromSnapshot(newer, orders, '2026-10-29', 'store-order'), /sample order/);
+});
+
+test('saved counts include later placed stock within the planning lead time and ignore drafts and future receipts', () => {
+  const snapshot = {id: 'store', asOf: '2026-10-28', sample: false, sales, inventory};
+  const entry = {sample: false, placedOn: '2026-10-29', expectedOn: '2026-11-04',
+    lines: [{sku: 'KETTLE-01', quantity: 42}], receipts: [{sku: 'KETTLE-01', units: 18, receivedOn: '2026-10-31'}]};
+  const orders = [
+    {...entry, id: 'later-delivery'},
+    {...entry, id: 'draft', placedOn: null},
+    {...entry, id: 'sample', sample: true},
+    {...entry, id: 'future-order', placedOn: '2026-11-01'},
+  ];
+  const counts = date => {
+    const row = planFromSnapshot(snapshot, orders, date).rows.find(row => row.sku === 'KETTLE-01');
+    return [row.onHand, row.incoming];
+  };
+  assert.deepEqual(counts('2026-10-29'), [12, 8]);
+  assert.deepEqual(counts('2026-10-30'), [12, 50]);
+  assert.deepEqual(counts('2026-10-31'), [30, 32]);
 });
 
 test('the cost-tuned candidate matches the published replay and saves at five per order line', () => {
